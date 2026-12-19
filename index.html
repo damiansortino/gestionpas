@@ -931,6 +931,7 @@ function processCobranzaXML(xmlText, fileName) {
   });
 
   let fusedPairs = 0;
+  const keyCounts = {};
   const cobranzas = mainRows.map(r => {
     const k = `${r.asociada}_${r.fecha}_${r.cuota}_${r.tipo}`;
     const matches = (r.asociada && r.asociada !== '0') ? (vidaByAsoc[k] || []) : [];
@@ -947,7 +948,11 @@ function processCobranzaXML(xmlText, fileName) {
       delete vidaByAsoc[k];
     }
     return {
-      Clave: `${r.poliza}_${r.endoso}_${r.cuota}_${r.fecha}_${r.tipo}`,
+      Clave: (() => {
+        const base = `${r.poliza}_${r.endoso}_${r.cuota}_${r.fecha}_${r.tipo}`;
+        keyCounts[base] = (keyCounts[base] || 0) + 1;
+        return keyCounts[base] === 1 ? base : `${base}_#${keyCounts[base]}`;
+      })(),
       Ramo: r.ramo,
       RamoDesc: ramoDescFromCode(r.ramo),
       Poliza: r.poliza,
