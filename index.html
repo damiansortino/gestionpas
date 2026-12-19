@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mi Cartera de Seguros</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-soft: #eff6ff;
+      --success: #047857;
+      --success-soft: #ecfdf5;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --wa: #16a34a;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    /* Layout */
+    .app { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 240px;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      padding: 4px 10px 16px;
+      border-bottom: 1px solid #1e293b;
+      margin-bottom: 8px;
+    }
+    .brand small { display: block; font-size: 11px; font-weight: 400; color: #94a3b8; margin-top: 2px; }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 0;
+      background: transparent;
+      color: #cbd5e1;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-btn:hover { background: #1e293b; color: #fff; }
+    .nav-btn.active { background: var(--primary); color: #fff; }
+    .nav-spacer { flex: 1; }
+    .conn-badge {
+      font-size: 11.5px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #1e293b;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 99px; background: #f59e0b; flex-shrink: 0; }
+    .dot.ok { background: #22c55e; }
+
+    .main { flex: 1; min-width: 0; padding: 24px 28px; max-width: 1360px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .topbar h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    .topbar p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--surface-2); border-color: #cbd5e1; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-wa { background: var(--wa); border-color: var(--wa); color: #fff; padding: 4px 9px; font-size: 12px; }
+    .btn-wa:hover { background: #15803d; }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Cards & KPIs */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-value { font-size: 24px; font-weight: 700; margin-top: 6px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kpi.warn .kpi-value { color: var(--warn); }
+    .kpi.ok .kpi-value { color: var(--success); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15.5px; }
+
+    /* Filters */
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    input[type="text"], input[type="email"], input[type="password"], select, textarea {
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid rgba(29, 78, 216, 0.2);
+      border-color: var(--primary);
+    }
+    .search-input { min-width: 240px; flex: 1; max-width: 400px; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      padding: 9px 11px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      background: var(--surface-2);
+      font-weight: 600;
+    }
+    tr:hover td { background: #f8fafc; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+
+    /* Pills */
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .pill-blue { background: var(--primary-soft); color: var(--primary); }
+    .pill-green { background: var(--success-soft); color: var(--success); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .pill-red { background: var(--danger-soft); color: var(--danger); }
+    .pill-gray { background: #f1f5f9; color: #475569; }
+
+    /* Upload zone */
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: var(--radius);
+      padding: 36px 20px;
+      text-align: center;
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--primary); background: var(--primary-soft); }
+    .dropzone strong { display: block; font-size: 15px; margin-bottom: 4px; }
+    .dropzone span { color: var(--muted); font-size: 13px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 680px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+    }
+    .modal h3 { margin: 0 0 14px; font-size: 18px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+    /* Views & Helpers */
+    .view { display: none; }
+    .view.active { display: block; }
+    .empty { text-align: center; padding: 34px 16px; color: var(--muted); }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      display: none;
+      z-index: 100;
+    }
+    .toast.show { display: block; }
+    .alert {
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+    .alert-info { background: var(--primary-soft); color: #1e3a8a; border: 1px solid #bfdbfe; }
+    .alert-warn { background: var(--warn-soft); color: #78350f; border: 1px solid #fde68a; }
+    .alert-ok { background: var(--success-soft); color: #065f46; border: 1px solid #a7f3d0; }
+
+    @media (max-width: 820px) {
+      .app { flex-direction: column; }
+      .sidebar { width: 100%; flex-direction: row; overflow-x: auto; padding: 10px; }
+      .brand, .nav-spacer, .conn-badge { display: none; }
+      .nav-btn { width: auto; white-space: nowrap; }
+      .main { padding: 16px; }
+      .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      Cartera Seguros
+      <small>Paraná GLM · Sheets</small>
+    </div>
+    <button class="nav-btn active" data-view="dashboard">📊 Resumen</button>
+    <button class="nav-btn" data-view="clientes">👥 Clientes y Contactos</button>
+    <button class="nav-btn" data-view="polizas">🚗 Pólizas y Riesgos</button>
+    <button class="nav-btn" data-view="operaciones">📄 Operaciones</button>
+    <button class="nav-btn" data-view="cobranzas">💰 Cobranzas</button>
+    <button class="nav-btn" data-view="importar">⬆️ Importar Interfaces</button>
+    <div class="nav-spacer"></div>
+    <button class="nav-btn" data-view="config">⚙️ Configuración</button>
+    <div class="conn-badge">
+      <span class="dot" id="connDot"></span>
+      <span id="connText">Modo local</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1 id="pageTitle">Resumen de Cartera</h1>
+        <p id="pageSub">Vista consolidada con Auto + Vida fusionados automáticamente</p>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btnSync">🔄 Sincronizar</button>
+        <button class="btn btn-primary" onclick="goView('importar')">⬆️ Importar archivo</button>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section class="view active" id="view-dashboard">
+      <div class="kpi-grid" id="kpiGrid"></div>
+      <div class="card">
+        <h2>Calidad de datos de contacto (para futuros avisos y envíos)</h2>
+        <div id="contactQuality"></div>
+      </div>
+      <div class="card">
+        <h2>Últimas importaciones</h2>
+        <div class="table-wrap" id="recentLogs"></div>
+      </div>
+    </section>
+
+    <!-- CLIENTES -->
+    <section class="view" id="view-clientes">
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" class="search-input" id="qClientes" placeholder="Buscar por nombre, DNI/CUIT, teléfono, email o patente..." />
+          <select id="fContacto">
+            <option value="all">Todos los contactos</option>
+            <option value="missing_phone">Sin teléfono</option>
+            <option value="missing_email">Sin email</option>
+            <option value="complete">Datos completos</option>
+            <option value="optin">Con permiso avisos</option>
+          </select>
+        </div>
+        <div class="table-wrap" id="tblClientes"></div>
+      </div>
+    </section>
+
+    <!-- POLIZAS -->
+    <section class="view" id="view-polizas">
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" class="search-input" id="qPolizas" placeholder="Buscar por póliza, cliente, patente, marca o modelo..." />
+          <select id="fRamoPol">
+            <option value="all">Todos los ramos</option>
+            <option value="4">Auto (4)</option>
+            <option value="14">Moto (14)</option>
+            <option value="varios">Riesgos Varios</option>
+          </select>
+          <select id="fEstadoPol">
+            <option value="all">Todos los estados</option>
+            <option value="Activa">Activa</option>
+            <option value="Anulada">Anulada</option>
+          </select>
+        </div>
+        <div class="table-wrap" id="tblPolizas"></div>
+      </div>
+    </section>
+
+    <!-- OPERACIONES -->
+    <section class="view" id="view-operaciones">
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" class="search-input" id="qOperaciones" placeholder="Buscar por póliza, endoso o cliente..." />
+          <select id="fTipoOp">
+            <option value="all">Todos los movimientos</option>
+            <option value="EMISION DE POLIZA">Emisión</option>
+            <option value="RENOVACION">Renovación</option>
+            <option value="REFACTURACION">Refacturación</option>
+            <option value="ENDOSOS">Endosos</option>
+            <option value="ANULACIONES">Anulaciones</option>
+          </select>
+        </div>
+        <div class="table-wrap" id="tblOperaciones"></div>
+      </div>
+    </section>
+
+    <!-- COBRANZAS -->
+    <section class="view" id="view-cobranzas">
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" class="search-input" id="qCobranzas" placeholder="Buscar por póliza, cliente o asociada..." />
+          <select id="fRamoCob">
+            <option value="all">Todos los ramos</option>
+            <option value="4">Auto (4)</option>
+            <option value="14">Moto (14)</option>
+            <option value="varios">Riesgos Varios (12/22/24)</option>
+          </select>
+          <select id="fTipoCob">
+            <option value="all">ND + NC</option>
+            <option value="ND">Solo ND (cobros)</option>
+            <option value="NC">Solo NC (créditos)</option>
+          </select>
+        </div>
+        <div class="table-wrap" id="tblCobranzas"></div>
+      </div>
+    </section>
+
+    <!-- IMPORTAR -->
+    <section class="view" id="view-importar">
+      <div class="card">
+        <div class="alert alert-info">
+          Subí el CSV de <strong>Emisión</strong> o el XML de <strong>Cobranza</strong> de Paraná. El sistema detecta el formato solo, <strong>fusiona automáticamente Auto + Vida Individual</strong>, incluye los ramos 12/22/24 como <em>Riesgos Varios</em> y te muestra una vista previa antes de guardar.
+        </div>
+        <div class="dropzone" id="dropzone">
+          <strong>Arrastrá tu archivo .csv o .xml acá</strong>
+          <span>o hacé clic para seleccionarlo desde tu equipo</span>
+          <input type="file" id="fileInput" accept=".csv,.xml" style="display:none" />
+        </div>
+        <div id="importPreview" style="margin-top:18px; display:none;"></div>
+      </div>
+    </section>
+
+    <!-- CONFIG -->
+    <section class="view" id="view-config">
+      <div class="card" style="max-width:680px;">
+        <h2>Conexión con Google Apps Script</h2>
+        <div class="form-grid">
+          <div class="form-field full">
+            <label>URL de la Web App de Apps Script (termina en /exec)</label>
+            <input type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/XXXX/exec" />
+          </div>
+          <div class="form-field full">
+            <label>Token de acceso (opcional, igual a API_TOKEN en Code.gs)</label>
+            <input type="password" id="cfgToken" placeholder="Dejar vacío si no configuraste token" />
+          </div>
+        </div>
+        <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-primary" id="btnSaveCfg">Guardar y probar conexión</button>
+          <button class="btn" id="btnClearLocal">Borrar caché local</button>
+        </div>
+        <p style="color:var(--muted); font-size:12.5px; margin-top:14px;">
+          Si todavía no conectaste Google Sheets, podés usar el <strong>Importador</strong> igual: los datos se guardan en este navegador (modo local) para que pruebes todo con tus archivos reales.
+        </p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- MODAL EDITAR CLIENTE -->
+<div class="modal-backdrop" id="modalCliente">
+  <div class="modal">
+    <h3 id="modalCliTitle">Editar contacto</h3>
+    <form id="formCliente">
+      <input type="hidden" id="mClienteId" />
+      <div class="form-grid">
+        <div class="form-field"><label>Apellido</label><input type="text" id="mApellido" /></div>
+        <div class="form-field"><label>Nombre</label><input type="text" id="mNombre" /></div>
+        <div class="form-field"><label>Teléfono (original)</label><input type="text" id="mTelefono" /></div>
+        <div class="form-field"><label>WhatsApp (formato 549...)</label><input type="text" id="mTelefonoWA" placeholder="5492634..." /></div>
+        <div class="form-field full"><label>Email</label><input type="email" id="mEmail" /></div>
+        <div class="form-field full"><label>Domicilio</label><input type="text" id="mDomicilio" /></div>
+        <div class="form-field"><label>Localidad</label><input type="text" id="mLocalidad" /></div>
+        <div class="form-field"><label>Opt-in avisos / envíos</label>
+          <select id="mOptIn">
+            <option value="">Sin definir</option>
+            <option value="SI">SI (autoriza avisos)</option>
+            <option value="NO">NO (no enviar)</option>
+          </select>
+        </div>
+        <div class="form-field full"><label>Notas de contacto</label><textarea id="mNotas" rows="2" placeholder="Ej: Prefiere WhatsApp por la tarde, enviar PDF al email laboral..."></textarea></div>
+      </div>
+      <div style="margin-top:16px; display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn" onclick="closeModal()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===================== ESTADO =====================
+const STORAGE_KEY = 'parana_cartera_v1';
+const CFG_KEY = 'parana_cartera_cfg_v1';
+
+let state = {
+  Clientes: [],
+  Polizas: [],
+  Riesgos_Vehiculos: [],
+  Operaciones: [],
+  Cobranzas: [],
+  Log_Importaciones: []
+};
+let cfg = { url: '', token: '' };
+let pendingImport = null;
+
+// ===================== UTILIDADES =====================
+function $(id) { return document.getElementById(id); }
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 3400);
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+function num(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  const s = String(v ?? '').trim().replace(/\s/g, '');
+  if (!s) return 0;
+  // soporta decimal con punto o coma
+  const n = (s.includes(',') && !s.includes('.')) ? parseFloat(s.replace(',', '.')) : parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
+function fmtMoney(v) {
+  return '$' + num(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function ddmmyyyyToIso(s) {
+  const t = String(s || '').trim();
+  const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : t;
+}
+function normalizeWA(raw) {
+  let digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  // quitar 0 inicial de característica
+  if (digits.startsWith('0')) digits = digits.slice(1);
+  // quitar 54 / 549 existente para renormalizar
+  if (digits.startsWith('549') && digits.length >= 12) return digits;
+  if (digits.startsWith('54') && digits.length >= 11) return '549' + digits.slice(2);
+  // si tiene 10 dígitos típicos de Argentina (sin 15), anteponer 549
+  if (digits.length === 10) return '549' + digits;
+  return digits;
+}
+function ramoDescFromCode(code) {
+  const c = String(code || '').trim();
+  if (c === '4') return 'Auto';
+  if (c === '14') return 'Moto';
+  if (c === '19') return 'Vida';
+  return 'Riesgos Varios';
+}
+function detectRamoFromCert(cert) {
+  const c = String(cert || '').trim();
+  if (c.startsWith('14')) return '14';
+  if (c.startsWith('04')) return '4';
+  return '4';
+}
+function isVarios(r) {
+  const s = String(r || '').trim();
+  return s !== '4' && s !== '14' && s !== '19';
+}
+
+function loadCfgAndState() {
+  try { cfg = JSON.parse(localStorage.getItem(CFG_KEY)) || { url: '', token: '' }; } catch {}
+  $('cfgUrl').value = cfg.url || '';
+  $('cfgToken').value = cfg.token || '';
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && saved.Clientes) state = saved;
+  } catch {}
+  updateConnBadge();
+}
+function saveLocal() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+}
+function updateConnBadge() {
+  const ok = Boolean(cfg.url);
+  $('connDot').className = 'dot' + (ok ? ' ok' : '');
+  $('connText').textContent = ok ? 'Conectado a Sheets' : 'Modo local';
+}
+
+// ===================== NAVEGACION =====================
+const TITLES = {
+  dashboard: ['Resumen de Cartera', 'Vista consolidada con Auto + Vida fusionados automáticamente'],
+  clientes: ['Clientes y Contactos', 'Base lista para avisos de vencimiento y envío de documentación'],
+  polizas: ['Pólizas y Riesgos', 'Vehículos y riesgos varios con estado actualizado'],
+  operaciones: ['Operaciones', 'Emisiones, renovaciones, refacturaciones, endosos y anulaciones'],
+  cobranzas: ['Cobranzas', 'Imputaciones de pago (ND) y notas de crédito (NC) consolidadas'],
+  importar: ['Importar Interfaces', 'Cargá archivos .csv de emisión o .xml de cobranza de Paraná'],
+  config: ['Configuración', 'Conectá tu Google Apps Script para sincronizar con Google Sheets']
+};
+function goView(v) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
+  $('pageTitle').textContent = TITLES[v][0];
+  $('pageSub').textContent = TITLES[v][1];
+  renderAll();
+}
+document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => goView(b.dataset.view)));
+
+// ===================== API APPS SCRIPT =====================
+async function apiPost(body) {
+  if (!cfg.url) throw new Error('Sin URL de Apps Script configurada');
+  const res = await fetch(cfg.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ ...body, token: cfg.token || '' })
+  });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'Error en Apps Script');
+  return json;
+}
+
+async function syncFromSheets() {
+  if (!cfg.url) { toast('Modo local activo: configurá tu URL en Configuración para sincronizar.'); return; }
+  try {
+    $('btnSync').disabled = true;
+    const json = await apiPost({ action: 'getPortfolio' });
+    state = json.data;
+    saveLocal();
+    renderAll();
+    toast('Cartera sincronizada desde Google Sheets');
+  } catch (e) {
+    toast('Error al sincronizar: ' + e.message);
+  } finally {
+    $('btnSync').disabled = false;
+  }
+}
+$('btnSync').addEventListener('click', syncFromSheets);
+
+$('btnSaveCfg').addEventListener('click', async () => {
+  cfg.url = $('cfgUrl').value.trim();
+  cfg.token = $('cfgToken').value.trim();
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  updateConnBadge();
+  if (cfg.url) await syncFromSheets();
+  else toast('Configuración guardada (modo local)');
+});
+
+$('btnClearLocal').addEventListener('click', () => {
+  if (!confirm('¿Borrar la copia local en este navegador? (No borra tu Google Sheet)')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  state = { Clientes:[], Polizas:[], Riesgos_Vehiculos:[], Operaciones:[], Cobranzas:[], Log_Importaciones:[] };
+  renderAll();
+  toast('Caché local borrada');
+});
+
+// ===================== PARSER CSV EMISION (Auto + Vida) =====================
+function parseSemicolonCSV(text) {
+  const clean = text.replace(/^\uFEFF/, '');
+  const lines = clean.split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(';').map(h => h.trim());
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const vals = lines[i].split(';');
+    const obj = {};
+    for (let c = 0; c < headers.length; c++) {
+      obj[headers[c]] = (vals[c] !== undefined ? vals[c] : '').trim();
+    }
+    rows.push(obj);
+  }
+  return rows;
+}
+
+function processEmisionCSV(rawText, fileName) {
+  const raw = parseSemicolonCSV(rawText);
+  if (!raw.length) throw new Error('El CSV no tiene filas de datos.');
+  if (!('Poliza' in raw[0]) || !('DescripcionTipoNegocio' in raw[0])) {
+    throw new Error('Este CSV no parece ser la interface de Emisión de Paraná.');
+  }
+
+  const isVida = r => (r.DescripcionCobertura || '').toUpperCase().includes('VIDA');
+  const isAnul = r => (r.DescripcionTipoNegocio || '').toUpperCase() === 'ANULACIONES';
+
+  // Agrupar filas activas con CertificadoId por CertificadoId+Endoso para fusionar Auto+Vida
+  const vidaByCE = {};
+  const autoByCE = {};
+  const soloAutos = [];
+  const anuls = [];
+
+  raw.forEach(r => {
+    if (isAnul(r)) {
+      anuls.push(r);
+    } else if (r.CertificadoId) {
+      const k = `${r.CertificadoId}__${r.Endoso}`;
+      if (isVida(r)) vidaByCE[k] = r;
+      else (autoByCE[k] = autoByCE[k] || []).push(r);
+    } else {
+      soloAutos.push(r);
+    }
+  });
+
+  // Construir mapa de clientes, pólizas, riesgos y operaciones
+  const clientesMap = {};
+  const polizasMap = {};
+  const riesgosMap = {};
+  const operaciones = [];
+  const vidaToAuto = {};
+
+  function addCliente(r) {
+    const id = String(r.ClienteId || '').trim();
+    if (!id) return;
+    const dom = [r.Calle, r.Numero, r.Piso ? 'Piso ' + r.Piso : '', r.Departamento ? 'Dpto ' + r.Departamento : '']
+      .filter(Boolean).join(' ').trim();
+    clientesMap[id] = {
+      ClienteId: id,
+      Apellido: r.Apellido || '',
+      Nombre: r.Nombre || '',
+      TipoDoc: r.DescripcionTipoDocumento || '',
+      NroDoc: r.NumeroDocumento || '',
+      CUIT: r.CUIT || '',
+      FechaNac: ddmmyyyyToIso(r.FechaNacimiento),
+      CondIVA: r.DescripcionTipoIvaAsegurado || '',
+      Domicilio: dom,
+      Localidad: r.Localidad || '',
+      Provincia: r.DescripcionProvincia || '',
+      CP: r.CodigoPostal || '',
+      Telefono: r.Telefono || '',
+      TelefonoWA: normalizeWA(r.Telefono),
+      Email: (r.Email || '').toLowerCase(),
+      OptInAvisos: '',
+      NotasContacto: ''
+    };
+  }
+
+  function addPoliza(r, estado, ramoCode, vidaPol) {
+    const pol = String(r.Poliza || '').trim();
+    if (!pol) return;
+    const prev = polizasMap[pol];
+    const rc = ramoCode || (prev ? prev.Ramo : detectRamoFromCert(r.CertificadoId));
+    polizasMap[pol] = {
+      Poliza: pol,
+      NroPolRenov: (r.NroPolRenov && r.NroPolRenov !== '0') ? r.NroPolRenov : (prev ? prev.NroPolRenov : ''),
+      ClienteId: r.ClienteId || (prev ? prev.ClienteId : ''),
+      Ramo: rc,
+      RamoDesc: ramoDescFromCode(rc),
+      Estado: estado || (prev ? prev.Estado : 'Activa'),
+      InicioVigencia: ddmmyyyyToIso(r.InicioVigencia) || (prev ? prev.InicioVigencia : ''),
+      FinVigencia: ddmmyyyyToIso(r.FinVigencia) || (prev ? prev.FinVigencia : ''),
+      TipoFacturacion: r.DescripcionTipoFacturacion || (prev ? prev.TipoFacturacion : ''),
+      Cuotas: r.CantidadCuotas || (prev ? prev.Cuotas : ''),
+      Conducto: r.DescripcionConducto || (prev ? prev.Conducto : ''),
+      NumeroFormaPago: r.NumeroFormaPago || (prev ? prev.NumeroFormaPago : ''),
+      PolizaVidaVinculada: vidaPol || (prev ? prev.PolizaVidaVinculada : '')
+    };
+  }
+
+  function addRiesgo(r) {
+    if (!r.Marca && !r.Patente) return;
+    const item = r.Item || '1';
+    const clave = `${r.Poliza}_${item}`;
+    riesgosMap[clave] = {
+      Clave: clave,
+      Poliza: String(r.Poliza),
+      Item: item,
+      Patente: r.Patente || '',
+      Marca: r.Marca || '',
+      Modelo: r.Modelo || '',
+      Anio: r.ModeloVehiculo || '',
+      TipoVehiculo: r.DescripcionTipoVehiculo || '',
+      Carroceria: (r.DescripcionCarroceria && r.DescripcionCarroceria !== '*') ? r.DescripcionCarroceria : '',
+      Chasis: r.Chasis || '',
+      Motor: r.Motor || '',
+      CodigoInfoauto: r.CodigoInfoauto || '',
+      Uso: r.Uso_Alterno || '',
+      Valor: num(r.Valor),
+      CoberturaId: r.CoberturaId || '',
+      DescripcionCobertura: r.DescripcionCobertura || '',
+      RC: num(r.RC),
+      ClausulaAjuste: num(r.ClausulaAjuste),
+      Localizador: r.DescripcionLocalizador || ''
+    };
+  }
+
+  function addOp(r, v) {
+    const item = r.Item || '1';
+    const vidaPol = v ? String(v.Poliza) : '';
+    const primaT = round2(num(r.Prima) + (v ? num(v.Prima) : 0));
+    const premioT = round2(num(r.Premio) + (v ? num(v.Premio) : 0));
+    const cuotaT = round2(num(r.ImportePrimeraCuota) + (v ? num(v.ImportePrimeraCuota) : 0));
+    operaciones.push({
+      Clave: `${r.Poliza}_${r.Endoso}_${item}`,
+      OperacionId: r.OperacionId || '',
+      Poliza: String(r.Poliza),
+      Endoso: String(r.Endoso),
+      Item: item,
+      TipoNegocio: r.DescripcionTipoNegocio || '',
+      FechaEmision: ddmmyyyyToIso(r.FechaEmision),
+      InicioVigencia: ddmmyyyyToIso(r.InicioVigencia),
+      FinVigencia: ddmmyyyyToIso(r.FinVigencia),
+      PrimaTotal: primaT,
+      PremioTotal: premioT,
+      PrimeraCuotaTotal: cuotaT,
+      VtoPrimeraCuota: ddmmyyyyToIso(r.FechaVencimientoPrimeraCuota),
+      CantidadCuotas: r.CantidadCuotas || '',
+      PolizaVidaFusionada: vidaPol
+    });
+  }
+
+  let fusedPairs = 0;
+  Object.keys(autoByCE).forEach(k => {
+    const autos = autoByCE[k];
+    const v = vidaByCE[k] || null;
+    if (v) fusedPairs++;
+    autos.forEach(a => {
+      addCliente(a);
+      const rc = detectRamoFromCert(a.CertificadoId);
+      if (v) vidaToAuto[String(v.Poliza)] = String(a.Poliza);
+      addPoliza(a, 'Activa', rc, v ? String(v.Poliza) : '');
+      addRiesgo(a);
+      addOp(a, v);
+    });
+  });
+
+  soloAutos.forEach(a => {
+    addCliente(a);
+    addPoliza(a, 'Activa', '', '');
+    addRiesgo(a);
+    addOp(a, null);
+  });
+
+  // Emparejar anulaciones auto+vida dentro del mismo lote por ClienteId + FechaEmision
+  // usando el mapa vidaToAuto (del CSV o de la base) o heurística 5xxxxxx vs 7xxxxxx/6xxxxxx
+  const knownVida = { ...vidaToAuto };
+  state.Polizas.forEach(p => {
+    if (p.PolizaVidaVinculada) knownVida[String(p.PolizaVidaVinculada)] = String(p.Poliza);
+  });
+
+  const anulsAuto = [];
+  const anulsVida = [];
+  anuls.forEach(r => {
+    if (knownVida[String(r.Poliza)]) anulsVida.push(r);
+    else if (String(r.Poliza).startsWith('5') && String(r.Poliza).length === 7) anulsVida.push(r);
+    else anulsAuto.push(r);
+  });
+
+  const usedVidaIdx = new Set();
+  anulsAuto.forEach(a => {
+    addCliente(a);
+    let matchedV = null;
+    for (let i = 0; i < anulsVida.length; i++) {
+      if (usedVidaIdx.has(i)) continue;
+      const v = anulsVida[i];
+      if (knownVida[String(v.Poliza)] === String(a.Poliza) ||
+         (v.ClienteId === a.ClienteId && v.FechaEmision === a.FechaEmision)) {
+        matchedV = v;
+        usedVidaIdx.add(i);
+        fusedPairs++;
+        break;
+      }
+    }
+    addPoliza(a, 'Anulada', '', matchedV ? String(matchedV.Poliza) : '');
+    addOp(a, matchedV);
+  });
+  // Si quedara alguna anulación vida suelta sin pareja en el mismo archivo
+  anulsVida.forEach((v, i) => {
+    if (usedVidaIdx.has(i)) return;
+    if (knownVida[String(v.Poliza)]) {
+      // solo fusionar al número de auto conocido
+      const autoPol = knownVida[String(v.Poliza)];
+      addOp({ ...v, Poliza: autoPol }, null);
+    }
+  });
+
+  return {
+    type: 'EMISION',
+    fileName,
+    rawCount: raw.length,
+    fusedPairs,
+    payload: {
+      clientes: Object.values(clientesMap),
+      polizas: Object.values(polizasMap),
+      riesgos: Object.values(riesgosMap),
+      operaciones
+    }
+  };
+}
+
+// ===================== PARSER XML COBRANZA (Auto + Vida + Riesgos Varios) =====================
+function processCobranzaXML(xmlText, fileName) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  const err = doc.querySelector('parsererror');
+  if (err) throw new Error('XML inválido.');
+  const nodes = Array.from(doc.querySelectorAll('cobranzas > cobranza'));
+  if (!nodes.length) throw new Error('No se encontraron nodos <cobranza>.');
+
+  const tag = (el, name) => (el.querySelector(name)?.textContent || '').trim();
+  const raw = nodes.map(el => ({
+    tipo: tag(el, 'tipo'),
+    fecha: tag(el, 'fecha'),
+    ramo: tag(el, 'ramo'),
+    poliza: tag(el, 'poliza'),
+    endoso: tag(el, 'endoso'),
+    cuota: tag(el, 'cuota'),
+    premio: num(tag(el, 'premio')),
+    prima: num(tag(el, 'prima')),
+    canal: tag(el, 'canal'),
+    asociada: tag(el, 'asociada')
+  }));
+
+  // Mapa local de vida->auto ya cargado en Polizas
+  const knownVida = {};
+  state.Polizas.forEach(p => {
+    if (p.PolizaVidaVinculada) knownVida[String(p.PolizaVidaVinculada)] = { poliza: String(p.Poliza), ramo: String(p.Ramo) };
+  });
+
+  // Agrupar ramo 19 por (asociada, fecha, cuota, tipo)
+  const vidaByAsoc = {};
+  const mainRows = [];
+  const orphanVidas = [];
+
+  raw.forEach(r => {
+    if (r.ramo === '19') {
+      if (r.asociada && r.asociada !== '0') {
+        const k = `${r.asociada}_${r.fecha}_${r.cuota}_${r.tipo}`;
+        (vidaByAsoc[k] = vidaByAsoc[k] || []).push(r);
+      } else {
+        orphanVidas.push(r);
+      }
+    } else {
+      mainRows.push(r);
+    }
+  });
+
+  let fusedPairs = 0;
+  const cobranzas = mainRows.map(r => {
+    const k = `${r.asociada}_${r.fecha}_${r.cuota}_${r.tipo}`;
+    const matches = (r.asociada && r.asociada !== '0') ? (vidaByAsoc[k] || []) : [];
+    let premioT = r.premio;
+    let primaT = r.prima;
+    const vidaPols = [];
+    if (matches.length && (r.ramo === '4' || r.ramo === '14')) {
+      matches.forEach(v => {
+        premioT = round2(premioT + v.premio);
+        primaT = round2(primaT + v.prima);
+        vidaPols.push(v.poliza);
+        fusedPairs++;
+      });
+      delete vidaByAsoc[k];
+    }
+    return {
+      Clave: `${r.poliza}_${r.endoso}_${r.cuota}_${r.fecha}_${r.tipo}`,
+      Ramo: r.ramo,
+      RamoDesc: ramoDescFromCode(r.ramo),
+      Poliza: r.poliza,
+      Endoso: r.endoso,
+      Cuota: r.cuota,
+      Tipo: r.tipo,
+      Fecha: r.fecha,
+      PremioTotal: round2(premioT),
+      PrimaTotal: round2(primaT),
+      Canal: r.canal,
+      Asociada: r.asociada,
+      PolizaVidaFusionada: vidaPols.join(',')
+    };
+  });
+
+  // Cualquier vida con asociada=0 (ej. NC de anulación): intentar resolver localmente ahora
+  const unresolvedOrphans = [];
+  orphanVidas.forEach(ov => {
+    const info = knownVida[ov.poliza];
+    if (info) {
+      const target = cobranzas.find(c => c.Poliza === info.poliza && c.Fecha === ov.fecha && c.Tipo === ov.tipo && c.Cuota === ov.cuota);
+      if (target) {
+        target.PremioTotal = round2(target.PremioTotal + ov.premio);
+        target.PrimaTotal = round2(target.PrimaTotal + ov.prima);
+        target.PolizaVidaFusionada = target.PolizaVidaFusionada ? (target.PolizaVidaFusionada + ',' + ov.poliza) : ov.poliza;
+        fusedPairs++;
+        return;
+      }
+      cobranzas.push({
+        Clave: `${info.poliza}_${ov.endoso}_${ov.cuota}_${ov.fecha}_${ov.tipo}`,
+        Ramo: info.ramo,
+        RamoDesc: ramoDescFromCode(info.ramo),
+        Poliza: info.poliza,
+        Endoso: ov.endoso,
+        Cuota: ov.cuota,
+        Tipo: ov.tipo,
+        Fecha: ov.fecha,
+        PremioTotal: round2(ov.premio),
+        PrimaTotal: round2(ov.prima),
+        Canal: ov.canal,
+        Asociada: ov.asociada,
+        PolizaVidaFusionada: ov.poliza
+      });
+      fusedPairs++;
+    } else {
+      unresolvedOrphans.push({
+        Poliza: ov.poliza, Endoso: ov.endoso, Cuota: ov.cuota, Tipo: ov.tipo,
+        Fecha: ov.fecha, PremioTotal: round2(ov.premio), PrimaTotal: round2(ov.prima),
+        Canal: ov.canal, Asociada: ov.asociada
+      });
+    }
+  });
+
+  return {
+    type: 'COBRANZA',
+    fileName,
+    rawCount: raw.length,
+    fusedPairs,
+    unresolvedOrphans: unresolvedOrphans.length,
+    variosCount: cobranzas.filter(c => isVarios(c.Ramo)).length,
+    payload: {
+      cobranzas,
+      orphanVidas: unresolvedOrphans
+    }
+  };
+}
+
+// ===================== DROPZONE =====================
+const dz = $('dropzone');
+const fi = $('fileInput');
+dz.addEventListener('click', () => fi.click());
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+fi.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const text = String(reader.result || '');
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.csv') || (!lower.endsWith('.xml') && text.includes('OrganizadorId;'))) {
+        pendingImport = processEmisionCSV(text, file.name);
+      } else {
+        pendingImport = processCobranzaXML(text, file.name);
+      }
+      renderImportPreview();
+    } catch (err) {
+      toast('Error leyendo archivo: ' + err.message);
+    }
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+function renderImportPreview() {
+  const p = pendingImport;
+  const el = $('importPreview');
+  el.style.display = 'block';
+  if (p.type === 'EMISION') {
+    const sample = p.payload.operaciones.slice(0, 6);
+    el.innerHTML = `
+      <div class="alert alert-ok">
+        <strong>CSV de Emisión detectado:</strong> ${esc(p.fileName)}<br>
+        Filas originales: <strong>${p.rawCount}</strong> → Operaciones limpias (Auto+Vida fusionados): <strong>${p.payload.operaciones.length}</strong> (${p.fusedPairs} pares fusionados).<br>
+        Clientes: <strong>${p.payload.clientes.length}</strong> · Pólizas: <strong>${p.payload.polizas.length}</strong> · Vehículos: <strong>${p.payload.riesgos.length}</strong>
+      </div>
+      <div class="table-wrap" style="margin-bottom:14px;">
+        <table><thead><tr><th>Póliza</th><th>Endoso</th><th>Tipo</th><th>Fecha</th><th class="num">Premio Total</th><th class="num">1.ª Cuota Total</th><th>Vida fusionada</th></tr></thead>
+        <tbody>${sample.map(o => `<tr>
+          <td class="mono">${esc(o.Poliza)}</td><td>${esc(o.Endoso)}</td><td>${esc(o.TipoNegocio)}</td>
+          <td>${esc(o.FechaEmision)}</td><td class="num">${fmtMoney(o.PremioTotal)}</td>
+          <td class="num">${fmtMoney(o.PrimeraCuotaTotal)}</td><td class="mono">${esc(o.PolizaVidaFusionada || '-')}</td>
+        </tr>`).join('')}</tbody></table>
+      </div>
+      <button class="btn btn-primary" onclick="confirmImport()">${cfg.url ? '💾 Confirmar y guardar en Google Sheets' : '💾 Guardar en modo local'}</button>
+    `;
+  } else {
+    const sample = p.payload.cobranzas.slice(0, 6);
+    el.innerHTML = `
+      <div class="alert alert-ok">
+        <strong>XML de Cobranza detectado:</strong> ${esc(p.fileName)}<br>
+        Movimientos originales: <strong>${p.rawCount}</strong> → Cobranzas limpias: <strong>${p.payload.cobranzas.length}</strong> (${p.fusedPairs} pares Auto+Vida fusionados).<br>
+        Riesgos Varios (ramos 12/22/24): <strong>${p.variosCount}</strong>${p.unresolvedOrphans ? ` · NC Vida pendientes de vincular en Sheets: <strong>${p.unresolvedOrphans}</strong>` : ''}
+      </div>
+      <div class="table-wrap" style="margin-bottom:14px;">
+        <table><thead><tr><th>Ramo</th><th>Póliza</th><th>End.</th><th>Cuota</th><th>Tipo</th><th>Fecha</th><th class="num">Premio Total</th><th>Vida fusionada</th></tr></thead>
+        <tbody>${sample.map(c => `<tr>
+          <td><span class="pill ${isVarios(c.Ramo) ? 'pill-warn' : 'pill-blue'}">${esc(c.RamoDesc)} (${esc(c.Ramo)})</span></td>
+          <td class="mono">${esc(c.Poliza)}</td><td>${esc(c.Endoso)}</td><td>${esc(c.Cuota)}</td>
+          <td><span class="pill ${c.Tipo === 'NC' ? 'pill-red' : 'pill-green'}">${esc(c.Tipo)}</span></td>
+          <td>${esc(c.Fecha)}</td><td class="num">${fmtMoney(c.PremioTotal)}</td>
+          <td class="mono">${esc(c.PolizaVidaFusionada || '-')}</td>
+        </tr>`).join('')}</tbody></table>
+      </div>
+      <button class="btn btn-primary" onclick="confirmImport()">${cfg.url ? '💾 Confirmar y guardar en Google Sheets' : '💾 Guardar en modo local'}</button>
+    `;
+  }
+}
+
+function localUpsert(arr, keyField, incoming, preserveFields = []) {
+  const map = new Map(arr.map(x => [String(x[keyField]), x]));
+  const preserve = new Set(preserveFields);
+  let inserted = 0, updated = 0;
+  incoming.forEach(item => {
+    const k = String(item[keyField] || '');
+    if (!k) return;
+    if (map.has(k)) {
+      const cur = map.get(k);
+      Object.keys(item).forEach(f => {
+        if (preserve.has(f)) {
+          if (!cur[f] && item[f]) cur[f] = item[f];
+        } else if (item[f] !== '' && item[f] !== undefined && item[f] !== null) {
+          cur[f] = item[f];
+        }
+      });
+      updated++;
+    } else {
+      map.set(k, { ...item });
+      inserted++;
+    }
+  });
+  return { rows: Array.from(map.values()), inserted, updated };
+}
+
+async function confirmImport() {
+  if (!pendingImport) return;
+  const p = pendingImport;
+  try {
+    if (cfg.url) {
+      toast('Enviando a Google Sheets...');
+      const action = p.type === 'EMISION' ? 'importEmision' : 'importCobranza';
+      await apiPost({ action, payload: p.payload, meta: { fileName: p.fileName, rawCount: p.rawCount } });
+      await syncFromSheets();
+    } else {
+      if (p.type === 'EMISION') {
+        const rc = localUpsert(state.Clientes, 'ClienteId', p.payload.clientes, ['OptInAvisos', 'NotasContacto', 'Telefono', 'TelefonoWA', 'Email']);
+        const rp = localUpsert(state.Polizas, 'Poliza', p.payload.polizas, ['PolizaVidaVinculada']);
+        const rr = localUpsert(state.Riesgos_Vehiculos, 'Clave', p.payload.riesgos);
+        const ro = localUpsert(state.Operaciones, 'Clave', p.payload.operaciones);
+        state.Clientes = rc.rows; state.Polizas = rp.rows; state.Riesgos_Vehiculos = rr.rows; state.Operaciones = ro.rows;
+        state.Log_Importaciones.unshift({
+          ImportId: Math.random().toString(36).slice(2, 8), FechaHora: new Date().toLocaleString('es-AR'),
+          TipoArchivo: 'EMISION', NombreArchivo: p.fileName, FilasLeidas: p.rawCount,
+          FilasFusionadas: p.payload.operaciones.length, Nuevos: rc.inserted + rp.inserted + ro.inserted,
+          Actualizados: rc.updated + rp.updated + ro.updated, Observaciones: 'Modo local'
+        });
+      } else {
+        const rcb = localUpsert(state.Cobranzas, 'Clave', p.payload.cobranzas);
+        state.Cobranzas = rcb.rows;
+        state.Log_Importaciones.unshift({
+          ImportId: Math.random().toString(36).slice(2, 8), FechaHora: new Date().toLocaleString('es-AR'),
+          TipoArchivo: 'COBRANZA', NombreArchivo: p.fileName, FilasLeidas: p.rawCount,
+          FilasFusionadas: p.payload.cobranzas.length, Nuevos: rcb.inserted,
+          Actualizados: rcb.updated, Observaciones: 'Modo local'
+        });
+      }
+      saveLocal();
+      renderAll();
+      toast('Importado correctamente en modo local');
+    }
+    pendingImport = null;
+    $('importPreview').style.display = 'none';
+    fi.value = '';
+  } catch (e) {
+    toast('Error al guardar: ' + e.message);
+  }
+}
+
+// ===================== RENDER =====================
+function clienteNombre(id) {
+  const c = state.Clientes.find(x => String(x.ClienteId) === String(id));
+  return c ? `${c.Apellido} ${c.Nombre}`.trim() : id;
+}
+
+function renderDashboard() {
+  const actPol = state.Polizas.filter(p => p.Estado !== 'Anulada').length;
+  const sinTel = state.Clientes.filter(c => !String(c.TelefonoWA || c.Telefono || '').trim()).length;
+  const sinMail = state.Clientes.filter(c => !String(c.Email || '').trim()).length;
+  const totalCob = state.Cobranzas.reduce((s, c) => s + num(c.PremioTotal), 0);
+
+  $('kpiGrid').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Clientes</div><div class="kpi-value">${state.Clientes.length}</div><div class="kpi-sub">${state.Clientes.length - sinTel} con teléfono</div></div>
+    <div class="kpi ok"><div class="kpi-label">Pólizas activas</div><div class="kpi-value">${actPol}</div><div class="kpi-sub">${state.Polizas.length - actPol} anuladas</div></div>
+    <div class="kpi"><div class="kpi-label">Vehículos asegurados</div><div class="kpi-value">${state.Riesgos_Vehiculos.length}</div><div class="kpi-sub">${state.Operaciones.length} operaciones</div></div>
+    <div class="kpi"><div class="kpi-label">Cobranza neta</div><div class="kpi-value">${fmtMoney(totalCob)}</div><div class="kpi-sub">${state.Cobranzas.length} movimientos</div></div>
+    <div class="kpi ${sinTel + sinMail > 0 ? 'warn' : 'ok'}"><div class="kpi-label">Contactos a completar</div><div class="kpi-value">${sinMail + sinTel}</div><div class="kpi-sub">${sinTel} sin tel · ${sinMail} sin email</div></div>
+  `;
+
+  if (!state.Clientes.length) {
+    $('contactQuality').innerHTML = '<div class="empty">Todavía no hay clientes cargados. Andá a <strong>Importar Interfaces</strong> y subí tu archivo CSV de emisión.</div>';
+  } else {
+    const pctTel = Math.round(((state.Clientes.length - sinTel) / state.Clientes.length) * 100);
+    const pctMail = Math.round(((state.Clientes.length - sinMail) / state.Clientes.length) * 100);
+    $('contactQuality').innerHTML = `
+      <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:center;">
+        <div><strong>WhatsApp/Teléfono:</strong> ${pctTel}% cargado (${state.Clientes.length - sinTel}/${state.Clientes.length})</div>
+        <div><strong>Email:</strong> ${pctMail}% cargado (${state.Clientes.length - sinMail}/${state.Clientes.length})</div>
+        <button class="btn btn-sm" onclick="goView('clientes'); $('fContacto').value='missing_email'; renderClientes();">Ver clientes sin email</button>
+      </div>
+    `;
+  }
+
+  const logs = state.Log_Importaciones.slice(0, 8);
+  $('recentLogs').innerHTML = logs.length ? `
+    <table><thead><tr><th>Fecha</th><th>Tipo</th><th>Archivo</th><th class="num">Orig.</th><th class="num">Limpias</th><th class="num">Nuevos</th><th>Obs.</th></tr></thead>
+    <tbody>${logs.map(l => `<tr>
+      <td>${esc(l.FechaHora)}</td>
+      <td><span class="pill pill-blue">${esc(l.TipoArchivo)}</span></td>
+      <td>${esc(l.NombreArchivo)}</td>
+      <td class="num">${esc(l.FilasLeidas)}</td>
+      <td class="num">${esc(l.FilasFusionadas)}</td>
+      <td class="num">${esc(l.Nuevos)}</td>
+      <td style="color:var(--muted)">${esc(l.Observaciones)}</td>
+    </tr>`).join('')}</tbody></table>
+  ` : '<div class="empty">Sin importaciones registradas aún.</div>';
+}
+
+function renderClientes() {
+  const q = $('qClientes').value.trim().toLowerCase();
+  const f = $('fContacto').value;
+  let rows = state.Clientes.filter(c => {
+    const hasTel = Boolean(String(c.TelefonoWA || c.Telefono || '').trim());
+    const hasMail = Boolean(String(c.Email || '').trim());
+    if (f === 'missing_phone' && hasTel) return false;
+    if (f === 'missing_email' && hasMail) return false;
+    if (f === 'complete' && (!hasTel || !hasMail)) return false;
+    if (f === 'optin' && c.OptInAvisos !== 'SI') return false;
+    if (!q) return true;
+    const pols = state.Polizas.filter(p => String(p.ClienteId) === String(c.ClienteId)).map(p => p.Poliza);
+    const pats = state.Riesgos_Vehiculos.filter(r => pols.includes(String(r.Poliza))).map(r => r.Patente);
+    const blob = [c.Apellido, c.Nombre, c.NroDoc, c.CUIT, c.Telefono, c.Email, c.Localidad, ...pols, ...pats].join(' ').toLowerCase();
+    return blob.includes(q);
+  });
+
+  $('tblClientes').innerHTML = rows.length ? `
+    <table><thead><tr><th>Cliente</th><th>Doc / CUIT</th><th>Teléfono</th><th>Email</th><th>Localidad</th><th>Avisos</th><th>Acciones</th></tr></thead>
+    <tbody>${rows.map(c => {
+      const wa = c.TelefonoWA || normalizeWA(c.Telefono);
+      return `<tr>
+        <td><strong>${esc(c.Apellido)} ${esc(c.Nombre)}</strong></td>
+        <td class="mono">${esc(c.NroDoc || c.CUIT)}</td>
+        <td>${c.Telefono ? esc(c.Telefono) : '<span class="pill pill-red">Falta</span>'}</td>
+        <td>${c.Email ? `<a href="mailto:${esc(c.Email)}">${esc(c.Email)}</a>` : '<span class="pill pill-warn">Falta</span>'}</td>
+        <td>${esc(c.Localidad)}</td>
+        <td>${c.OptInAvisos === 'SI' ? '<span class="pill pill-green">SI</span>' : c.OptInAvisos === 'NO' ? '<span class="pill pill-red">NO</span>' : '<span class="pill pill-gray">-</span>'}</td>
+        <td>
+          ${wa ? `<a class="btn btn-wa" target="_blank" href="https://wa.me/${esc(wa)}">WA</a>` : ''}
+          <button class="btn btn-sm" onclick="openCliente('${esc(c.ClienteId)}')">Editar</button>
+        </td>
+      </tr>`;
+    }).join('')}</tbody></table>
+  ` : '<div class="empty">No hay clientes para mostrar con ese filtro.</div>';
+}
+
+function renderPolizas() {
+  const q = $('qPolizas').value.trim().toLowerCase();
+  const fr = $('fRamoPol').value;
+  const fe = $('fEstadoPol').value;
+  const rows = state.Polizas.filter(p => {
+    if (fr === 'varios' && !isVarios(p.Ramo)) return false;
+    if (fr !== 'all' && fr !== 'varios' && String(p.Ramo) !== fr) return false;
+    if (fe !== 'all' && p.Estado !== fe) return false;
+    if (!q) return true;
+    const rie = state.Riesgos_Vehiculos.filter(r => String(r.Poliza) === String(p.Poliza));
+    const blob = [p.Poliza, clienteNombre(p.ClienteId), p.Conducto, ...rie.map(r => r.Patente + ' ' + r.Marca + ' ' + r.Modelo)].join(' ').toLowerCase();
+    return blob.includes(q);
+  });
+
+  $('tblPolizas').innerHTML = rows.length ? `
+    <table><thead><tr><th>Póliza</th><th>Ramo</th><th>Cliente</th><th>Vehículo / Patente</th><th>Cobertura</th><th>Vigencia</th><th>Conducto</th><th>Estado</th></tr></thead>
+    <tbody>${rows.map(p => {
+      const rie = state.Riesgos_Vehiculos.filter(r => String(r.Poliza) === String(p.Poliza));
+      const veh = rie.length ? rie.map(r => `${r.Marca} ${r.Modelo} (${r.Patente})`).join(' · ') : '-';
+      const cob = rie.length ? rie[0].CoberturaId : '-';
+      return `<tr>
+        <td class="mono"><strong>${esc(p.Poliza)}</strong></td>
+        <td><span class="pill ${isVarios(p.Ramo) ? 'pill-warn' : 'pill-blue'}">${esc(p.RamoDesc || ramoDescFromCode(p.Ramo))}</span></td>
+        <td>${esc(clienteNombre(p.ClienteId))}</td>
+        <td>${esc(veh)}</td>
+        <td>${esc(cob)}</td>
+        <td>${esc(p.InicioVigencia)} → ${esc(p.FinVigencia)}</td>
+        <td>${esc(p.Conducto)}</td>
+        <td><span class="pill ${p.Estado === 'Anulada' ? 'pill-red' : 'pill-green'}">${esc(p.Estado)}</span></td>
+      </tr>`;
+    }).join('')}</tbody></table>
+  ` : '<div class="empty">No hay pólizas para mostrar.</div>';
+}
+
+function renderOperaciones() {
+  const q = $('qOperaciones').value.trim().toLowerCase();
+  const ft = $('fTipoOp').value;
+  const rows = state.Operaciones.filter(o => {
+    if (ft !== 'all' && o.TipoNegocio !== ft) return false;
+    if (!q) return true;
+    const pol = state.Polizas.find(p => String(p.Poliza) === String(o.Poliza));
+    const blob = [o.Poliza, o.Endoso, o.TipoNegocio, pol ? clienteNombre(pol.ClienteId) : ''].join(' ').toLowerCase();
+    return blob.includes(q);
+  }).slice(0, 400);
+
+  $('tblOperaciones').innerHTML = rows.length ? `
+    <table><thead><tr><th>Fecha</th><th>Póliza</th><th>End.</th><th>Tipo</th><th>Cliente</th><th class="num">Prima Total</th><th class="num">Premio Total</th><th class="num">1.ª Cuota</th><th>Vto.</th></tr></thead>
+    <tbody>${rows.map(o => {
+      const pol = state.Polizas.find(p => String(p.Poliza) === String(o.Poliza));
+      return `<tr>
+        <td>${esc(o.FechaEmision)}</td>
+        <td class="mono">${esc(o.Poliza)}</td>
+        <td>${esc(o.Endoso)}</td>
+        <td><span class="pill ${o.TipoNegocio === 'ANULACIONES' ? 'pill-red' : 'pill-blue'}">${esc(o.TipoNegocio)}</span></td>
+        <td>${pol ? esc(clienteNombre(pol.ClienteId)) : '-'}</td>
+        <td class="num">${fmtMoney(o.PrimaTotal)}</td>
+        <td class="num"><strong>${fmtMoney(o.PremioTotal)}</strong></td>
+        <td class="num">${fmtMoney(o.PrimeraCuotaTotal)}</td>
+        <td>${esc(o.VtoPrimeraCuota)}</td>
+      </tr>`;
+    }).join('')}</tbody></table>
+  ` : '<div class="empty">No hay operaciones para mostrar.</div>';
+}
+
+function renderCobranzas() {
+  const q = $('qCobranzas').value.trim().toLowerCase();
+  const fr = $('fRamoCob').value;
+  const ft = $('fTipoCob').value;
+  const rows = state.Cobranzas.filter(c => {
+    if (fr === 'varios' && !isVarios(c.Ramo)) return false;
+    if (fr !== 'all' && fr !== 'varios' && String(c.Ramo) !== fr) return false;
+    if (ft !== 'all' && c.Tipo !== ft) return false;
+    if (!q) return true;
+    const pol = state.Polizas.find(p => String(p.Poliza) === String(c.Poliza));
+    const blob = [c.Poliza, c.Asociada, c.Endoso, pol ? clienteNombre(pol.ClienteId) : ''].join(' ').toLowerCase();
+    return blob.includes(q);
+  }).slice(0, 500);
+
+  $('tblCobranzas').innerHTML = rows.length ? `
+    <table><thead><tr><th>Fecha</th><th>Ramo</th><th>Póliza</th><th>Cliente</th><th>End.</th><th>Cuota</th><th>Tipo</th><th class="num">Premio Total</th><th>Canal</th></tr></thead>
+    <tbody>${rows.map(c => {
+      const pol = state.Polizas.find(p => String(p.Poliza) === String(c.Poliza));
+      return `<tr>
+        <td>${esc(c.Fecha)}</td>
+        <td><span class="pill ${isVarios(c.Ramo) ? 'pill-warn' : 'pill-blue'}">${esc(c.RamoDesc || ramoDescFromCode(c.Ramo))} (${esc(c.Ramo)})</span></td>
+        <td class="mono">${esc(c.Poliza)}</td>
+        <td>${pol ? esc(clienteNombre(pol.ClienteId)) : '<span style="color:var(--muted)">Sin vincular</span>'}</td>
+        <td>${esc(c.Endoso)}</td>
+        <td>${esc(c.Cuota)}</td>
+        <td><span class="pill ${c.Tipo === 'NC' ? 'pill-red' : 'pill-green'}">${esc(c.Tipo)}</span></td>
+        <td class="num"><strong>${fmtMoney(c.PremioTotal)}</strong></td>
+        <td>${esc(c.Canal)}</td>
+      </tr>`;
+    }).join('')}</tbody></table>
+  ` : '<div class="empty">No hay cobranzas para mostrar.</div>';
+}
+
+function renderAll() {
+  renderDashboard();
+  renderClientes();
+  renderPolizas();
+  renderOperaciones();
+  renderCobranzas();
+}
+
+// ===================== MODAL CLIENTE =====================
+function openCliente(id) {
+  const c = state.Clientes.find(x => String(x.ClienteId) === String(id));
+  if (!c) return;
+  $('mClienteId').value = c.ClienteId;
+  $('modalCliTitle').textContent = `Editar contacto · ${c.Apellido} ${c.Nombre}`;
+  $('mApellido').value = c.Apellido || '';
+  $('mNombre').value = c.Nombre || '';
+  $('mTelefono').value = c.Telefono || '';
+  $('mTelefonoWA').value = c.TelefonoWA || normalizeWA(c.Telefono);
+  $('mEmail').value = c.Email || '';
+  $('mDomicilio').value = c.Domicilio || '';
+  $('mLocalidad').value = c.Localidad || '';
+  $('mOptIn').value = c.OptInAvisos || '';
+  $('mNotas').value = c.NotasContacto || '';
+  $('modalCliente').classList.add('open');
+}
+function closeModal() { $('modalCliente').classList.remove('open'); }
+$('modalCliente').addEventListener('click', e => { if (e.target === $('modalCliente')) closeModal(); });
+
+$('formCliente').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = $('mClienteId').value;
+  const cur = state.Clientes.find(x => String(x.ClienteId) === String(id));
+  if (!cur) return;
+  const updated = {
+    ...cur,
+    Apellido: $('mApellido').value.trim(),
+    Nombre: $('mNombre').value.trim(),
+    Telefono: $('mTelefono').value.trim(),
+    TelefonoWA: normalizeWA($('mTelefonoWA').value.trim() || $('mTelefono').value.trim()),
+    Email: $('mEmail').value.trim().toLowerCase(),
+    Domicilio: $('mDomicilio').value.trim(),
+    Localidad: $('mLocalidad').value.trim(),
+    OptInAvisos: $('mOptIn').value,
+    NotasContacto: $('mNotas').value.trim()
+  };
+  try {
+    if (cfg.url) {
+      await apiPost({ action: 'updateCliente', cliente: updated });
+    }
+    Object.assign(cur, updated);
+    saveLocal();
+    closeModal();
+    renderAll();
+    toast('Contacto actualizado');
+  } catch (err) {
+    toast('Error guardando contacto: ' + err.message);
+  }
+});
+
+// Eventos filtros
+['qClientes','fContacto'].forEach(id => $(id).addEventListener('input', renderClientes));
+['qPolizas','fRamoPol','fEstadoPol'].forEach(id => $(id).addEventListener('input', renderPolizas));
+['qOperaciones','fTipoOp'].forEach(id => $(id).addEventListener('input', renderOperaciones));
+['qCobranzas','fRamoCob','fTipoCob'].forEach(id => $(id).addEventListener('input', renderCobranzas));
+
+// Init
+loadCfgAndState();
+renderAll();
+if (cfg.url && !state.Clientes.length) syncFromSheets();
+</script>
+</body>
+</html>
