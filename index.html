@@ -306,6 +306,7 @@
     <button class="nav-btn" data-view="polizas">🚗 Pólizas y Riesgos</button>
     <button class="nav-btn" data-view="operaciones">📄 Operaciones</button>
     <button class="nav-btn" data-view="cobranzas">💰 Cobranzas</button>
+    <button class="nav-btn" data-view="envios">📲 Envíos WhatsApp</button>
     <button class="nav-btn" data-view="importar">⬆️ Importar Interfaces</button>
     <div class="nav-spacer"></div>
     <button class="nav-btn" data-view="config">⚙️ Configuración</button>
@@ -429,6 +430,49 @@
           <input type="file" id="fileInput" accept=".csv,.xml" style="display:none" />
         </div>
         <div id="importPreview" style="margin-top:18px; display:none;"></div>
+      </div>
+    </section>
+
+    <!-- ENVIOS WHATSAPP / ESCANER DE DIRECTORIOS -->
+    <section class="view" id="view-envios">
+      <div class="card">
+        <div class="alert alert-info">
+          Seleccioná la <strong>carpeta principal</strong> que contiene las subcarpetas <code>cupones</code> y <code>certificados</code>. Todo el escaneo ocurre <strong>en tu navegador</strong> (los PDF no se suben a ningún servidor): se cruzan por número de póliza, patente o apellido/nombre con tu base actual y se arman los links <code>wa.me</code> listos para enviar.
+        </div>
+        <div class="toolbar" style="margin-bottom:16px;">
+          <input type="file" id="dirInput" webkitdirectory directory multiple style="display:none" />
+          <button class="btn btn-primary" id="btnPickDir">📁 Seleccionar carpeta (cupones / certificados)</button>
+          <button class="btn" id="btnRunScan" disabled>▶️ Ejecutar escaneo</button>
+          <button class="btn" id="btnExportEnvios" disabled>⬇️ Exportar reporte CSV</button>
+          <button class="btn" id="btnClearSent" title="Desmarca todos los enviados">🧹 Reiniciar checks</button>
+          <span id="dirStatus" style="color:var(--muted); font-size:12.5px;"></span>
+        </div>
+        <div class="form-field full" style="margin-bottom:6px;">
+          <label>Plantilla del mensaje (variables: <code>{cliente}</code>, <code>{documentos}</code>, <code>{riesgo}</code>, <code>{patente}</code>, <code>{poliza}</code>)</label>
+          <textarea id="waTemplate" rows="2" style="width:100%;"></textarea>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="enviosKpi" style="display:none;"></div>
+
+      <div class="card" id="enviosReportCard" style="display:none;">
+        <div class="toolbar">
+          <input type="text" class="search-input" id="qEnvios" placeholder="Buscar por cliente, póliza, patente o archivo..." />
+          <select id="fEnvios">
+            <option value="all">Todos los encontrados</option>
+            <option value="both">Listos (cupón + cert.)</option>
+            <option value="partial">Falta cupón o cert.</option>
+            <option value="pending">Pendientes de envío</option>
+            <option value="sent">Ya marcados como enviados</option>
+            <option value="no_wa">Sin teléfono WhatsApp</option>
+          </select>
+        </div>
+        <div class="table-wrap" id="tblEnvios"></div>
+      </div>
+
+      <div class="card" id="unmatchedCard" style="display:none;">
+        <h2>Archivos PDF sin coincidencia en la base</h2>
+        <div class="table-wrap" id="tblUnmatched"></div>
       </div>
     </section>
 
@@ -592,6 +636,7 @@ const TITLES = {
   polizas: ['Pólizas y Riesgos', 'Vehículos y riesgos varios con estado actualizado'],
   operaciones: ['Operaciones', 'Emisiones, renovaciones, refacturaciones, endosos y anulaciones'],
   cobranzas: ['Cobranzas', 'Imputaciones de pago (ND) y notas de crédito (NC) consolidadas'],
+  envios: ['Envíos WhatsApp', 'Escaneá cupones y certificados para armar links wa.me listos para enviar'],
   importar: ['Importar Interfaces', 'Cargá archivos .csv de emisión o .xml de cobranza de Paraná'],
   config: ['Configuración', 'Conectá tu Google Apps Script para sincronizar con Google Sheets']
 };
@@ -1412,6 +1457,291 @@ $('formCliente').addEventListener('submit', async e => {
 ['qPolizas','fRamoPol','fEstadoPol'].forEach(id => $(id).addEventListener('input', renderPolizas));
 ['qOperaciones','fTipoOp'].forEach(id => $(id).addEventListener('input', renderOperaciones));
 ['qCobranzas','fRamoCob','fTipoCob'].forEach(id => $(id).addEventListener('input', renderCobranzas));
+
+// ===================== ESCANER DE DIRECTORIOS Y ENVIOS WA =====================
+const WA_TPL_KEY = 'parana_wa_tpl_v1';
+const WA_SENT_KEY = 'parana_wa_sent_v1';
+const DEFAULT_WA_TPL = 'Estimado {cliente}, le enviamos su {documentos} de su {riesgo} {patente}. Por cualquier duda estamos a su disposición por este medio. Saludos!';
+
+let scannedRawFiles = [];
+let enviosReport = [];
+let enviosUnmatched = [];
+let waSentMap = {};
+
+try { waSentMap = JSON.parse(localStorage.getItem(WA_SENT_KEY)) || {}; } catch {}
+
+function normText(s) {
+  return String(s || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+}
+function normPatente(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+}
+function stripZeros(s) {
+  return String(s || '').replace(/^0+/, '') || '0';
+}
+
+function classifyPdf(file) {
+  const rel = (file.webkitRelativePath || file.name || '').toLowerCase();
+  const parts = rel.split(/[\\/]/);
+  const folder = parts.length > 1 ? parts[parts.length - 2] : '';
+  const name = (file.name || '').toLowerCase();
+  if (folder.includes('cupon') || folder.includes('pago') || name.includes('cupon')) return 'cupon';
+  if (folder.includes('cert') || folder.includes('constancia') || folder.includes('cobertura') || name.includes('cert') || name.includes('constancia')) return 'certificado';
+  return 'otro';
+}
+
+function matchFileToPolicy(fileName) {
+  const baseName = String(fileName || '').replace(/\.pdf$/i, '');
+  const digitsChunks = baseName.match(/\d{5,9}/g) || [];
+  const compact = baseName.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+  const normName = normText(baseName);
+
+  // 1) Coincidencia por número de póliza (o PolizaVidaVinculada)
+  for (const chunk of digitsChunks) {
+    const clean = stripZeros(chunk);
+    const byPol = state.Polizas.find(p => stripZeros(p.Poliza) === clean);
+    if (byPol) return byPol;
+    const byVida = state.Polizas.find(p => {
+      if (!p.PolizaVidaVinculada) return false;
+      return String(p.PolizaVidaVinculada).split(',').some(vp => stripZeros(vp.trim()) === clean);
+    });
+    if (byVida) return byVida;
+  }
+
+  // 2) Coincidencia por patente (mínimo 6 caracteres)
+  for (const r of state.Riesgos_Vehiculos) {
+    const pat = normPatente(r.Patente);
+    if (pat.length >= 6 && compact.includes(pat)) {
+      const pol = state.Polizas.find(p => String(p.Poliza) === String(r.Poliza));
+      if (pol) return pol;
+    }
+  }
+
+  // 3) Coincidencia por Apellido y Nombre del cliente
+  if (normName.length >= 5) {
+    for (const c of state.Clientes) {
+      const ap = normText(c.Apellido);
+      const nom = normText(c.Nombre);
+      if (ap.length >= 3 && nom.length >= 3 && normName.includes(ap) && normName.includes(nom.split(' ')[0])) {
+        const pol = state.Polizas.find(p => String(p.ClienteId) === String(c.ClienteId));
+        if (pol) return pol;
+      }
+    }
+  }
+  return null;
+}
+
+function buildWaMessage(row) {
+  const tpl = ($('waTemplate').value || DEFAULT_WA_TPL).trim();
+  const hasCupon = row.cupones.length > 0;
+  const hasCert = row.certificados.length > 0;
+  let docs = 'documentación actualizada';
+  if (hasCupon && hasCert) docs = 'cupón de pago y constancia de cobertura actualizada';
+  else if (hasCupon) docs = 'cupón de pago';
+  else if (hasCert) docs = 'constancia de cobertura actualizada';
+
+  return tpl
+    .replaceAll('{cliente}', row.clienteNombre)
+    .replaceAll('{documentos}', docs)
+    .replaceAll('{riesgo}', row.riesgo || 'póliza')
+    .replaceAll('{patente}', row.patente || '')
+    .replaceAll('{poliza}', row.poliza)
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+\./g, '.')
+    .trim();
+}
+
+function runDirectoryScan() {
+  if (!state.Polizas.length) {
+    toast('Primero cargá tu base de clientes/pólizas (Sincronizar o Importar CSV).');
+    return;
+  }
+  const pdfs = scannedRawFiles.filter(f => f.name.toLowerCase().endsWith('.pdf'));
+  if (!pdfs.length) {
+    toast('No se encontraron archivos PDF en la carpeta seleccionada.');
+    return;
+  }
+
+  const byPol = new Map();
+  const unmatched = [];
+
+  pdfs.forEach(file => {
+    const pol = matchFileToPolicy(file.name);
+    const kind = classifyPdf(file);
+    const relPath = file.webkitRelativePath || file.name;
+    if (!pol) {
+      unmatched.push({ fileName: file.name, relPath, kind });
+      return;
+    }
+    const polKey = String(pol.Poliza);
+    if (!byPol.has(polKey)) {
+      const cli = state.Clientes.find(c => String(c.ClienteId) === String(pol.ClienteId));
+      const rie = state.Riesgos_Vehiculos.find(r => String(r.Poliza) === polKey);
+      const wa = cli ? (cli.TelefonoWA || normalizeWA(cli.Telefono)) : '';
+      const nombre = cli ? `${cli.Apellido || ''} ${cli.Nombre || ''}`.trim() : 'Cliente';
+      const riesgo = rie ? `${rie.Marca || ''} ${rie.Modelo || ''}`.trim() : (pol.RamoDesc || 'vehículo');
+      const patente = rie ? (rie.Patente || '') : '';
+      byPol.set(polKey, {
+        poliza: polKey,
+        clienteId: pol.ClienteId,
+        clienteNombre: nombre,
+        telefono: cli ? (cli.Telefono || '') : '',
+        wa,
+        riesgo,
+        patente,
+        cupones: [],
+        certificados: [],
+        otros: []
+      });
+    }
+    const entry = byPol.get(polKey);
+    if (kind === 'cupon') entry.cupones.push(relPath);
+    else if (kind === 'certificado') entry.certificados.push(relPath);
+    else entry.otros.push(relPath);
+  });
+
+  enviosReport = Array.from(byPol.values()).sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, 'es'));
+  enviosUnmatched = unmatched;
+  $('btnExportEnvios').disabled = enviosReport.length === 0;
+  renderEnvios();
+  toast(`Escaneo completo: ${enviosReport.length} cliente(s)/póliza(s) emparejados, ${unmatched.length} sin coincidencia.`);
+}
+
+function toggleSent(poliza, checked) {
+  if (checked) waSentMap[poliza] = new Date().toISOString();
+  else delete waSentMap[poliza];
+  localStorage.setItem(WA_SENT_KEY, JSON.stringify(waSentMap));
+  renderEnvios();
+}
+
+function copyWaMsg(poliza) {
+  const row = enviosReport.find(r => r.poliza === poliza);
+  if (!row) return;
+  const msg = buildWaMessage(row);
+  navigator.clipboard.writeText(msg).then(() => toast('Mensaje copiado al portapapeles')).catch(() => toast('No se pudo copiar'));
+}
+
+function renderEnvios() {
+  if (!enviosReport.length && !enviosUnmatched.length) return;
+  $('enviosKpi').style.display = 'grid';
+  $('enviosReportCard').style.display = 'block';
+
+  const both = enviosReport.filter(r => r.cupones.length > 0 && r.certificados.length > 0).length;
+  const sent = enviosReport.filter(r => Boolean(waSentMap[r.poliza])).length;
+  const noWa = enviosReport.filter(r => !r.wa).length;
+
+  $('enviosKpi').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Pólizas encontradas</div><div class="kpi-value">${enviosReport.length}</div><div class="kpi-sub">${enviosUnmatched.length} PDF sin match</div></div>
+    <div class="kpi ok"><div class="kpi-label">Listos (ambos PDF)</div><div class="kpi-value">${both}</div><div class="kpi-sub">${enviosReport.length - both} parciales</div></div>
+    <div class="kpi"><div class="kpi-label">Marcados como enviados</div><div class="kpi-value">${sent}</div><div class="kpi-sub">${enviosReport.length - sent} pendientes</div></div>
+    <div class="kpi ${noWa ? 'warn' : 'ok'}"><div class="kpi-label">Sin WhatsApp</div><div class="kpi-value">${noWa}</div><div class="kpi-sub">completar en Clientes</div></div>
+  `;
+
+  const q = ($('qEnvios').value || '').trim().toLowerCase();
+  const f = $('fEnvios').value;
+  const rows = enviosReport.filter(r => {
+    const isBoth = r.cupones.length > 0 && r.certificados.length > 0;
+    const isSent = Boolean(waSentMap[r.poliza]);
+    if (f === 'both' && !isBoth) return false;
+    if (f === 'partial' && isBoth) return false;
+    if (f === 'sent' && !isSent) return false;
+    if (f === 'pending' && isSent) return false;
+    if (f === 'no_wa' && r.wa) return false;
+    if (!q) return true;
+    const blob = [r.clienteNombre, r.poliza, r.patente, r.riesgo, ...r.cupones, ...r.certificados].join(' ').toLowerCase();
+    return blob.includes(q);
+  });
+
+  $('tblEnvios').innerHTML = rows.length ? `
+    <table><thead><tr><th>Env.</th><th>Cliente</th><th>Póliza</th><th>Riesgo / Patente</th><th>Cupón</th><th>Certificado</th><th>Estado</th><th>Acciones</th></tr></thead>
+    <tbody>${rows.map(r => {
+      const msg = buildWaMessage(r);
+      const waUrl = r.wa ? `https://wa.me/${esc(r.wa)}?text=${encodeURIComponent(msg)}` : '';
+      const isBoth = r.cupones.length > 0 && r.certificados.length > 0;
+      const isSent = Boolean(waSentMap[r.poliza]);
+      const cupName = r.cupones.map(p => p.split(/[\\/]/).pop()).join(', ');
+      const certName = r.certificados.map(p => p.split(/[\\/]/).pop()).join(', ');
+      const stPill = !r.wa ? '<span class="pill pill-red">Sin WA</span>' : isBoth ? '<span class="pill pill-green">Completo</span>' : '<span class="pill pill-warn">Parcial</span>';
+      return `<tr style="${isSent ? 'opacity:0.6' : ''}">
+        <td><input type="checkbox" ${isSent ? 'checked' : ''} onchange="toggleSent('${esc(r.poliza)}', this.checked)" /></td>
+        <td><strong>${esc(r.clienteNombre)}</strong><br><small style="color:var(--muted)">${esc(r.telefono || 'Sin teléfono')}</small></td>
+        <td class="mono">${esc(r.poliza)}</td>
+        <td>${esc(r.riesgo)}${r.patente ? ` <span class="mono">(${esc(r.patente)})</span>` : ''}</td>
+        <td class="mono" style="font-size:11.5px;">${cupName ? esc(cupName) : '<span class="pill pill-gray">No</span>'}</td>
+        <td class="mono" style="font-size:11.5px;">${certName ? esc(certName) : '<span class="pill pill-gray">No</span>'}</td>
+        <td>${stPill}</td>
+        <td style="display:flex; gap:5px; align-items:center;">
+          ${waUrl ? `<a class="btn btn-wa" target="_blank" href="${waUrl}" onclick="toggleSent('${esc(r.poliza)}', true)">WA</a>` : ''}
+          <button class="btn btn-sm" onclick="copyWaMsg('${esc(r.poliza)}')">Copiar</button>
+        </td>
+      </tr>`;
+    }).join('')}</tbody></table>
+  ` : '<div class="empty">No hay resultados con ese filtro.</div>';
+
+  if (enviosUnmatched.length) {
+    $('unmatchedCard').style.display = 'block';
+    $('tblUnmatched').innerHTML = `
+      <table><thead><tr><th>Tipo detectado</th><th>Archivo</th><th>Ruta relativa</th></tr></thead>
+      <tbody>${enviosUnmatched.map(u => `<tr>
+        <td><span class="pill pill-gray">${esc(u.kind)}</span></td>
+        <td class="mono">${esc(u.fileName)}</td>
+        <td style="color:var(--muted)">${esc(u.relPath)}</td>
+      </tr>`).join('')}</tbody></table>
+    `;
+  } else {
+    $('unmatchedCard').style.display = 'none';
+  }
+}
+
+function exportEnviosCSV() {
+  if (!enviosReport.length) return;
+  const header = ['Cliente','Poliza','Riesgo','Patente','TelefonoWA','Cupones','Certificados','Enviado','Mensaje','LinkWA'];
+  const lines = [header.join(';')];
+  enviosReport.forEach(r => {
+    const msg = buildWaMessage(r);
+    const link = r.wa ? `https://wa.me/${r.wa}?text=${encodeURIComponent(msg)}` : '';
+    const cols = [
+      r.clienteNombre, r.poliza, r.riesgo, r.patente, r.wa,
+      r.cupones.join(' | '), r.certificados.join(' | '),
+      waSentMap[r.poliza] ? 'SI' : 'NO', msg, link
+    ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`);
+    lines.push(cols.join(';'));
+  });
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `reporte_envios_wa_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Eventos escáner
+$('waTemplate').value = localStorage.getItem(WA_TPL_KEY) || DEFAULT_WA_TPL;
+$('waTemplate').addEventListener('input', () => {
+  localStorage.setItem(WA_TPL_KEY, $('waTemplate').value);
+  if (enviosReport.length) renderEnvios();
+});
+$('btnPickDir').addEventListener('click', () => $('dirInput').click());
+$('dirInput').addEventListener('change', e => {
+  scannedRawFiles = Array.from(e.target.files || []);
+  const pdfCount = scannedRawFiles.filter(f => f.name.toLowerCase().endsWith('.pdf')).length;
+  $('dirStatus').textContent = `${pdfCount} PDF encontrado(s) en ${scannedRawFiles.length} archivo(s).`;
+  $('btnRunScan').disabled = pdfCount === 0;
+});
+$('btnRunScan').addEventListener('click', runDirectoryScan);
+$('btnExportEnvios').addEventListener('click', exportEnviosCSV);
+$('btnClearSent').addEventListener('click', () => {
+  if (!confirm('¿Desmarcar todos los envíos realizados?')) return;
+  waSentMap = {};
+  localStorage.removeItem(WA_SENT_KEY);
+  renderEnvios();
+});
+['qEnvios','fEnvios'].forEach(id => $(id).addEventListener('input', renderEnvios));
 
 // Init
 loadCfgAndState();
