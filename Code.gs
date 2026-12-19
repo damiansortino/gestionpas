@@ -212,11 +212,12 @@ function upsertRows(sheetName, keyField, incomingRows, preserveFields) {
   let inserted = 0;
   let updated = 0;
   const toAppend = [];
+  const appendIndexByKey = {};
 
   incomingRows.forEach(function (obj) {
     const k = String(obj[keyField] || '').trim();
     if (!k) return;
-    if (Object.prototype.hasOwnProperty.call(indexByKey, k)) {
+    if (Object.prototype.hasOwnProperty.call(indexByKey, k) && indexByKey[k] >= 0) {
       const rowIdx = indexByKey[k];
       const current = existingData[rowIdx];
       headers.forEach(function (h, c) {
@@ -231,12 +232,24 @@ function upsertRows(sheetName, keyField, incomingRows, preserveFields) {
         }
       });
       updated++;
+    } else if (Object.prototype.hasOwnProperty.call(appendIndexByKey, k)) {
+      const current = toAppend[appendIndexByKey[k]];
+      headers.forEach(function (h, c) {
+        const incomingVal = obj[h];
+        if (preserveSet.has(h)) {
+          if (incomingVal !== '' && incomingVal !== null && incomingVal !== undefined && !current[c]) {
+            current[c] = incomingVal;
+          }
+        } else if (incomingVal !== undefined && incomingVal !== null && incomingVal !== '') {
+          current[c] = incomingVal;
+        }
+      });
     } else {
       const newRow = headers.map(function (h) {
         return (obj[h] === undefined || obj[h] === null) ? '' : obj[h];
       });
+      appendIndexByKey[k] = toAppend.length;
       toAppend.push(newRow);
-      indexByKey[k] = -1; // evita duplicados dentro del mismo lote
       inserted++;
     }
   });
