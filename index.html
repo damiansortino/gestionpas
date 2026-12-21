@@ -1575,9 +1575,9 @@ $('formCliente').addEventListener('submit', async e => {
 ['qCobranzas','fRamoCob','fTipoCob'].forEach(id => $(id).addEventListener('input', renderCobranzas));
 
 // ===================== ESCANER DE DIRECTORIOS Y ENVIOS WA =====================
-const WA_TPL_KEY = 'parana_wa_tpl_v1';
+const WA_TPL_KEY = 'parana_wa_tpl_v2';
 const WA_SENT_KEY = 'parana_wa_sent_v1';
-const DEFAULT_WA_TPL = 'Estimado {cliente}, le enviamos su {documentos} de su {riesgo} {patente}. Por cualquier duda estamos a su disposición por este medio. Saludos!';
+const DEFAULT_WA_TPL = 'Hola {cliente}, te enviamos tu {documentos} de tu {riesgo} {patente} (Póliza {poliza}). Por cualquier duda estamos a tu disposición por este medio. Saludos!';
 
 let scannedRawFiles = [];
 let enviosReport = [];
