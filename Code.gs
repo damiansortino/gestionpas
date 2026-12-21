@@ -135,6 +135,14 @@ function doPost(e) {
       const res = updateClienteRow(body.cliente || {});
       return jsonResponse({ ok: true, result: res });
     }
+    if (action === 'fetchGmailDocs') {
+      const res = fetchGmailDocsBatch(body.maxMessages || 25);
+      return jsonResponse({ ok: true, result: res });
+    }
+    if (action === 'markGmailRead') {
+      const res = markGmailMessagesRead(body.messageIds || []);
+      return jsonResponse({ ok: true, result: res });
+    }
     if (action === 'setup') {
       setupDatabase();
       return jsonResponse({ ok: true, message: 'Estructura creada' });
@@ -412,4 +420,98 @@ function updateClienteRow(cliente) {
 
 function round2(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+}
+
+
+/**
+ * Clasifica un adjunto PDF según su prefijo (CUP, COB, POL, TAR).
+ */
+function classifyDocFilename(filename) {
+  const upper = String(filename || '').trim().toUpperCase();
+  if (!upper.endsWith('.PDF')) return null;
+  if (upper.indexOf('CUP') === 0) return { category: 'cupon', folder: 'Cupones' };
+  if (upper.indexOf('COB') === 0) return { category: 'certificado', folder: 'Certificados' };
+  if (upper.indexOf('POL') === 0) return { category: 'poliza', folder: 'Polizas' };
+  if (upper.indexOf('TAR') === 0) return { category: 'tarjeta', folder: 'Tarjetas_Mercosur' };
+  return null;
+}
+
+/**
+ * Busca correos no leídos en Gmail con PDFs CUP, COB, POL o TAR y devuelve los bytes en base64.
+ * No marca como leídos acá: el frontend confirma con markGmailRead una vez que guardó los archivos en disco.
+ */
+function fetchGmailDocsBatch(maxMessages) {
+  const limit = Math.min(Math.max(Number(maxMessages) || 25, 1), 50);
+  const query = 'is:unread has:attachment filename:(CUP*.pdf OR COB*.pdf OR POL*.pdf OR TAR*.pdf)';
+  const threads = GmailApp.search(query, 0, limit + 1);
+  const hasMore = threads.length > limit;
+  const slice = hasMore ? threads.slice(0, limit) : threads;
+
+  const files = [];
+  const messageIds = [];
+  let scannedMessages = 0;
+
+  for (let t = 0; t < slice.length; t++) {
+    const msgs = slice[t].getMessages();
+    for (let m = 0; m < msgs.length; m++) {
+      const msg = msgs[m];
+      if (!msg.isUnread()) continue;
+      scannedMessages++;
+      const atts = msg.getAttachments();
+      let matchedInMsg = false;
+
+      for (let a = 0; a < atts.length; a++) {
+        const att = atts[a];
+        const name = att.getName() || '';
+        const info = classifyDocFilename(name);
+        if (!info) continue;
+
+        files.push({
+          messageId: msg.getId(),
+          filename: name,
+          category: info.category,
+          folder: info.folder,
+          base64: Utilities.base64Encode(att.getBytes())
+        });
+        matchedInMsg = true;
+      }
+
+      if (matchedInMsg) {
+        messageIds.push(msg.getId());
+      }
+    }
+  }
+
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'America/Argentina/Mendoza', 'yyyy-MM-dd');
+  return {
+    date: today,
+    files: files,
+    messageIds: messageIds,
+    scannedMessages: scannedMessages,
+    totalThreadsFound: slice.length,
+    hasMore: hasMore
+  };
+}
+
+/**
+ * Marca como leídos únicamente los correos cuyos PDFs fueron guardados correctamente en el equipo.
+ */
+function markGmailMessagesRead(messageIds) {
+  let marked = 0;
+  const seen = {};
+  (messageIds || []).forEach(function (id) {
+    const key = String(id || '').trim();
+    if (!key || seen[key]) return;
+    seen[key] = true;
+    try {
+      const msg = GmailApp.getMessageById(key);
+      if (msg && msg.isUnread()) {
+        msg.markRead();
+        marked++;
+      }
+    } catch (err) {
+      // Ignorar si un mensaje ya fue borrado o movido
+    }
+  });
+  return { marked: marked };
 }
