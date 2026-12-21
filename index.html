@@ -486,11 +486,12 @@
     <section class="view" id="view-envios">
       <div class="card">
         <div class="alert alert-info">
-          Seleccioná la <strong>carpeta principal</strong> que contiene las subcarpetas <code>cupones</code> y <code>certificados</code>. Todo el escaneo ocurre <strong>en tu navegador</strong> (los PDF no se suben a ningún servidor): se cruzan por número de póliza, patente o apellido/nombre con tu base actual y se arman los links <code>wa.me</code> listos para enviar.
+          Usá <strong>Preparar avisos desde Gmail</strong> para descargar automáticamente los PDFs (<code>CUP</code>, <code>COB</code>, <code>POL</code> y <code>TAR</code>) a tu Escritorio en una carpeta con la fecha del día y armar los links <code>wa.me</code> acá mismo. También podés escanear manualmente cualquier carpeta local con <code>Cupones</code>, <code>Certificados</code>, <code>Polizas</code> y <code>Tarjetas_Mercosur</code>.
         </div>
         <div class="toolbar" style="margin-bottom:16px;">
+          <button class="btn btn-primary" id="btnPrepFromEnvios">⚡ Preparar avisos desde Gmail</button>
           <input type="file" id="dirInput" webkitdirectory directory multiple style="display:none" />
-          <button class="btn btn-primary" id="btnPickDir">📁 Seleccionar carpeta (cupones / certificados)</button>
+          <button class="btn" id="btnPickDir">📁 Escanear carpeta local</button>
           <button class="btn" id="btnRunScan" disabled>▶️ Ejecutar escaneo</button>
           <button class="btn" id="btnExportEnvios" disabled>⬇️ Exportar reporte CSV</button>
           <button class="btn" id="btnClearSent" title="Desmarca todos los enviados">🧹 Reiniciar checks</button>
@@ -509,8 +510,8 @@
           <input type="text" class="search-input" id="qEnvios" placeholder="Buscar por cliente, póliza, patente o archivo..." />
           <select id="fEnvios">
             <option value="all">Todos los encontrados</option>
-            <option value="both">Listos (cupón + cert.)</option>
-            <option value="partial">Falta cupón o cert.</option>
+            <option value="both">Con cupón + cert.</option>
+            <option value="partial">Otros / parciales</option>
             <option value="pending">Pendientes de envío</option>
             <option value="sent">Ya marcados como enviados</option>
             <option value="no_wa">Sin teléfono WhatsApp</option>
@@ -535,17 +536,27 @@
       </div>
 
       <div class="admin-grid">
-        <div class="admin-card" style="border-style:dashed; border-color:#f59e0b;">
+        <div class="admin-card" style="border-color:var(--primary); background:#f8fafc;">
           <h3>
-            <span>📥 Descarga de documentación</span>
-            <span class="badge-soon">Próximo módulo</span>
+            <span>⚡ Preparar avisos (Gmail → PC → WA)</span>
           </h3>
           <p>
-            Espacio reservado para integrar la descarga de los directorios de <strong>cupones</strong> y <strong>certificados de cobertura</strong> que hoy genera tu programa de escritorio.
+            Lee los correos no leídos con adjuntos <code>CUP</code>, <code>COB</code>, <code>POL</code> y <code>TAR</code>, los guarda en una carpeta con la fecha del día (<code>Cupones</code>, <code>Certificados</code>, <code>Polizas</code>, <code>Tarjetas_Mercosur</code>), marca los correos como leídos y deja la lista de <code>wa.me</code> lista para enviar.
           </p>
-          <div style="font-size:12px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 10px;">
-            Listo para conectar cuando revisemos cómo funciona tu software actual.
+          <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; color:var(--text);">
+            <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
+              <input type="checkbox" id="optMarkRead" checked />
+              Marcar correos como leídos después de guardar los PDFs
+            </label>
+            <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
+              <input type="checkbox" id="optOpenEnvios" checked />
+              Abrir Envíos WhatsApp automáticamente al terminar
+            </label>
           </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+            <button class="btn btn-primary" id="btnPrepararAvisos">⚡ Preparar avisos</button>
+          </div>
+          <div id="prepStatus" style="font-size:12px; color:var(--muted); min-height:18px;"></div>
         </div>
 
         <div class="admin-card">
@@ -1594,8 +1605,11 @@ function classifyPdf(file) {
   const parts = rel.split(/[\\/]/);
   const folder = parts.length > 1 ? parts[parts.length - 2] : '';
   const name = (file.name || '').toLowerCase();
-  if (folder.includes('cupon') || folder.includes('pago') || name.includes('cupon')) return 'cupon';
-  if (folder.includes('cert') || folder.includes('constancia') || folder.includes('cobertura') || name.includes('cert') || name.includes('constancia')) return 'certificado';
+  const upper = (file.name || '').toUpperCase();
+  if (folder.includes('cupon') || folder.includes('pago') || upper.startsWith('CUP') || name.includes('cupon')) return 'cupon';
+  if (folder.includes('cert') || folder.includes('constancia') || folder.includes('cobertura') || upper.startsWith('COB') || name.includes('cert') || name.includes('constancia')) return 'certificado';
+  if (folder.includes('poliza') || upper.startsWith('POL') || name.includes('poliza')) return 'poliza';
+  if (folder.includes('tarjeta') || folder.includes('mercosur') || upper.startsWith('TAR') || name.includes('tarjeta') || name.includes('mercosur')) return 'tarjeta';
   return 'otro';
 }
 
@@ -1642,12 +1656,16 @@ function matchFileToPolicy(fileName) {
 
 function buildWaMessage(row) {
   const tpl = ($('waTemplate').value || DEFAULT_WA_TPL).trim();
-  const hasCupon = row.cupones.length > 0;
-  const hasCert = row.certificados.length > 0;
+  const docParts = [];
+  if (row.cupones && row.cupones.length > 0) docParts.push('cupón de pago');
+  if (row.certificados && row.certificados.length > 0) docParts.push('constancia de cobertura actualizada');
+  if (row.polizas && row.polizas.length > 0) docParts.push('póliza');
+  if (row.tarjetas && row.tarjetas.length > 0) docParts.push('tarjeta de circulación y certificado Mercosur');
+
   let docs = 'documentación actualizada';
-  if (hasCupon && hasCert) docs = 'cupón de pago y constancia de cobertura actualizada';
-  else if (hasCupon) docs = 'cupón de pago';
-  else if (hasCert) docs = 'constancia de cobertura actualizada';
+  if (docParts.length === 1) docs = docParts[0];
+  else if (docParts.length === 2) docs = `${docParts[0]} y ${docParts[1]}`;
+  else if (docParts.length > 2) docs = `${docParts.slice(0, -1).join(', ')} y ${docParts[docParts.length - 1]}`;
 
   return tpl
     .replaceAll('{cliente}', row.clienteNombre)
@@ -1700,12 +1718,16 @@ function runDirectoryScan() {
         patente,
         cupones: [],
         certificados: [],
+        polizas: [],
+        tarjetas: [],
         otros: []
       });
     }
     const entry = byPol.get(polKey);
     if (kind === 'cupon') entry.cupones.push(relPath);
     else if (kind === 'certificado') entry.certificados.push(relPath);
+    else if (kind === 'poliza') entry.polizas.push(relPath);
+    else if (kind === 'tarjeta') entry.tarjetas.push(relPath);
     else entry.otros.push(relPath);
   });
 
@@ -1757,12 +1779,12 @@ function renderEnvios() {
     if (f === 'pending' && isSent) return false;
     if (f === 'no_wa' && r.wa) return false;
     if (!q) return true;
-    const blob = [r.clienteNombre, r.poliza, r.patente, r.riesgo, ...r.cupones, ...r.certificados].join(' ').toLowerCase();
+    const blob = [r.clienteNombre, r.poliza, r.patente, r.riesgo, ...r.cupones, ...r.certificados, ...(r.polizas || []), ...(r.tarjetas || [])].join(' ').toLowerCase();
     return blob.includes(q);
   });
 
   $('tblEnvios').innerHTML = rows.length ? `
-    <table><thead><tr><th>Env.</th><th>Cliente</th><th>Póliza</th><th>Riesgo / Patente</th><th>Cupón</th><th>Certificado</th><th>Estado</th><th>Acciones</th></tr></thead>
+    <table><thead><tr><th>Env.</th><th>Cliente</th><th>Póliza</th><th>Riesgo / Patente</th><th>Cupón</th><th>Certificado</th><th>Póliza PDF</th><th>Tarjeta / Merc.</th><th>Estado</th><th>Acciones</th></tr></thead>
     <tbody>${rows.map(r => {
       const msg = buildWaMessage(r);
       const waUrl = r.wa ? `https://wa.me/${esc(r.wa)}?text=${encodeURIComponent(msg)}` : '';
@@ -1770,7 +1792,10 @@ function renderEnvios() {
       const isSent = Boolean(waSentMap[r.poliza]);
       const cupName = r.cupones.map(p => p.split(/[\\/]/).pop()).join(', ');
       const certName = r.certificados.map(p => p.split(/[\\/]/).pop()).join(', ');
-      const stPill = !r.wa ? '<span class="pill pill-red">Sin WA</span>' : isBoth ? '<span class="pill pill-green">Completo</span>' : '<span class="pill pill-warn">Parcial</span>';
+      const polName = (r.polizas || []).map(p => p.split(/[\\/]/).pop()).join(', ');
+      const tarName = (r.tarjetas || []).map(p => p.split(/[\\/]/).pop()).join(', ');
+      const docCount = (r.cupones.length ? 1 : 0) + (r.certificados.length ? 1 : 0) + ((r.polizas || []).length ? 1 : 0) + ((r.tarjetas || []).length ? 1 : 0);
+      const stPill = !r.wa ? '<span class="pill pill-red">Sin WA</span>' : (isBoth || docCount >= 2) ? '<span class="pill pill-green">Listo</span>' : '<span class="pill pill-warn">Parcial</span>';
       return `<tr style="${isSent ? 'opacity:0.6' : ''}">
         <td><input type="checkbox" ${isSent ? 'checked' : ''} onchange="toggleSent('${esc(r.poliza)}', this.checked)" /></td>
         <td><strong>${esc(r.clienteNombre)}</strong><br><small style="color:var(--muted)">${esc(r.telefono || 'Sin teléfono')}</small></td>
@@ -1778,6 +1803,8 @@ function renderEnvios() {
         <td>${esc(r.riesgo)}${r.patente ? ` <span class="mono">(${esc(r.patente)})</span>` : ''}</td>
         <td class="mono" style="font-size:11.5px;">${cupName ? esc(cupName) : '<span class="pill pill-gray">No</span>'}</td>
         <td class="mono" style="font-size:11.5px;">${certName ? esc(certName) : '<span class="pill pill-gray">No</span>'}</td>
+        <td class="mono" style="font-size:11.5px;">${polName ? esc(polName) : '<span class="pill pill-gray">No</span>'}</td>
+        <td class="mono" style="font-size:11.5px;">${tarName ? esc(tarName) : '<span class="pill pill-gray">No</span>'}</td>
         <td>${stPill}</td>
         <td style="display:flex; gap:5px; align-items:center;">
           ${waUrl ? `<a class="btn btn-wa" target="_blank" href="${waUrl}" onclick="toggleSent('${esc(r.poliza)}', true)">WA</a>` : ''}
@@ -1804,7 +1831,7 @@ function renderEnvios() {
 
 function exportEnviosCSV() {
   if (!enviosReport.length) return;
-  const header = ['Cliente','Poliza','Riesgo','Patente','TelefonoWA','Cupones','Certificados','Enviado','Mensaje','LinkWA'];
+  const header = ['Cliente','Poliza','Riesgo','Patente','TelefonoWA','Cupones','Certificados','PolizasPDF','TarjetasMercosur','Enviado','Mensaje','LinkWA'];
   const lines = [header.join(';')];
   enviosReport.forEach(r => {
     const msg = buildWaMessage(r);
@@ -1812,6 +1839,7 @@ function exportEnviosCSV() {
     const cols = [
       r.clienteNombre, r.poliza, r.riesgo, r.patente, r.wa,
       r.cupones.join(' | '), r.certificados.join(' | '),
+      (r.polizas || []).join(' | '), (r.tarjetas || []).join(' | '),
       waSentMap[r.poliza] ? 'SI' : 'NO', msg, link
     ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`);
     lines.push(cols.join(';'));
@@ -1847,6 +1875,114 @@ $('btnClearSent').addEventListener('click', () => {
   renderEnvios();
 });
 ['qEnvios','fEnvios'].forEach(id => $(id).addEventListener('input', renderEnvios));
+
+// ===================== PREPARAR AVISOS (GMAIL -> ESCRITORIO -> WA) =====================
+function base64ToUint8Array(base64) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function setPrepStatus(msg) {
+  if ($('prepStatus')) $('prepStatus').textContent = msg;
+  if ($('dirStatus')) $('dirStatus').textContent = msg;
+}
+
+async function prepararAvisosWorkflow() {
+  if (!cfg.url) {
+    toast('Primero configurá la URL de Google Apps Script en Configuración.');
+    goView('config');
+    return;
+  }
+  if (!('showDirectoryPicker' in window)) {
+    toast('Tu navegador no permite escribir carpetas locales. Usá Google Chrome o Microsoft Edge en Windows.');
+    return;
+  }
+
+  const shouldMarkRead = $('optMarkRead') ? $('optMarkRead').checked : true;
+  const shouldOpenEnvios = $('optOpenEnvios') ? $('optOpenEnvios').checked : true;
+  const btnA = $('btnPrepararAvisos');
+  const btnB = $('btnPrepFromEnvios');
+  if (btnA) btnA.disabled = true;
+  if (btnB) btnB.disabled = true;
+
+  try {
+    setPrepStatus('1/4 Elegí dónde crear la carpeta del día (ej. Escritorio)...');
+    const rootHandle = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'desktop' });
+
+    setPrepStatus('2/4 Buscando correos no leídos en Gmail (CUP, COB, POL, TAR)...');
+    const fetchRes = await apiPost({ action: 'fetchGmailDocs', maxMessages: 25 });
+    const result = fetchRes.result || {};
+    const files = result.files || [];
+    const messageIds = result.messageIds || [];
+
+    if (!files.length) {
+      setPrepStatus('No se encontraron correos no leídos con adjuntos CUP, COB, POL o TAR.');
+      toast('Sin documentación nueva pendiente en Gmail.');
+      return;
+    }
+
+    const todayStr = result.date || new Date().toISOString().slice(0, 10);
+    const dayFolderName = `Documentacion_${todayStr}`;
+    setPrepStatus(`3/4 Guardando ${files.length} PDF(s) en ${dayFolderName}...`);
+
+    const dayHandle = await rootHandle.getDirectoryHandle(dayFolderName, { create: true });
+    const subFolders = ['Cupones', 'Certificados', 'Polizas', 'Tarjetas_Mercosur'];
+    const dirHandles = {};
+    for (const sf of subFolders) {
+      dirHandles[sf] = await dayHandle.getDirectoryHandle(sf, { create: true });
+    }
+
+    const virtualFiles = [];
+    for (const f of files) {
+      const targetDirName = dirHandles[f.folder] ? f.folder : 'Cupones';
+      const fileHandle = await dirHandles[targetDirName].getFileHandle(f.filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(base64ToUint8Array(f.base64));
+      await writable.close();
+
+      virtualFiles.push({
+        name: f.filename,
+        webkitRelativePath: `${dayFolderName}/${targetDirName}/${f.filename}`
+      });
+    }
+
+    let markedCount = 0;
+    if (shouldMarkRead && messageIds.length) {
+      setPrepStatus(`4/4 Marcando ${messageIds.length} correo(s) como leídos...`);
+      const markRes = await apiPost({ action: 'markGmailRead', messageIds });
+      markedCount = (markRes.result && markRes.result.marked) || 0;
+    }
+
+    const moreNote = result.hasMore ? ' (quedan más correos sin leer: volvé a ejecutar para bajar el resto)' : '';
+    setPrepStatus(`Listo: ${files.length} PDF(s) guardados en ${dayFolderName}${shouldMarkRead ? ` · ${markedCount} correo(s) marcados como leídos` : ''}${moreNote}.`);
+    toast(`Descarga lista: ${files.length} PDF(s) en ${dayFolderName}`);
+
+    // Alimentar directamente el reporte de Envíos WhatsApp
+    scannedRawFiles = virtualFiles;
+    if ($('btnRunScan')) $('btnRunScan').disabled = false;
+    if (state.Polizas.length) {
+      runDirectoryScan();
+    } else {
+      toast('Sincronizá o importá tu cartera para cruzar los PDFs con tus clientes.');
+    }
+    if (shouldOpenEnvios) goView('envios');
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      setPrepStatus('Operación cancelada.');
+    } else {
+      setPrepStatus('Error: ' + (err.message || err));
+      toast('Error en Preparar avisos: ' + (err.message || err));
+    }
+  } finally {
+    if (btnA) btnA.disabled = false;
+    if (btnB) btnB.disabled = false;
+  }
+}
+
+if ($('btnPrepararAvisos')) $('btnPrepararAvisos').addEventListener('click', prepararAvisosWorkflow);
+if ($('btnPrepFromEnvios')) $('btnPrepFromEnvios').addEventListener('click', prepararAvisosWorkflow);
 
 // Init
 loadCfgAndState();
