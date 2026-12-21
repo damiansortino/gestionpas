@@ -872,8 +872,8 @@ function processEmisionCSV(rawText, fileName) {
       .filter(Boolean).join(' ').trim();
     clientesMap[id] = {
       ClienteId: id,
-      Apellido: r.Apellido || '',
-      Nombre: r.Nombre || '',
+      Apellido: (r.Apellido || '').trim(),
+      Nombre: (r.Nombre && String(r.Nombre).trim().toUpperCase() === String(r.Apellido || '').trim().toUpperCase()) ? '' : (r.Nombre || '').trim(),
       TipoDoc: r.DescripcionTipoDocumento || '',
       NroDoc: r.NumeroDocumento || '',
       CUIT: r.CUIT || '',
@@ -1327,9 +1327,22 @@ async function confirmImport() {
 }
 
 // ===================== RENDER =====================
+function formatClienteNombre(c) {
+  if (!c) return '';
+  const ap = String(c.Apellido || '').trim().replace(/\s+/g, ' ');
+  const nom = String(c.Nombre || '').trim().replace(/\s+/g, ' ');
+  if (!ap) return nom;
+  if (!nom) return ap;
+  const apN = ap.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const nomN = nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  if (apN === nomN) return ap;
+  if (apN.includes(nomN)) return ap;
+  if (nomN.includes(apN)) return nom;
+  return `${ap} ${nom}`.trim();
+}
 function clienteNombre(id) {
   const c = state.Clientes.find(x => String(x.ClienteId) === String(id));
-  return c ? `${c.Apellido} ${c.Nombre}`.trim() : id;
+  return c ? formatClienteNombre(c) : id;
 }
 
 function renderDashboard() {
@@ -1397,7 +1410,7 @@ function renderClientes() {
     <tbody>${rows.map(c => {
       const wa = c.TelefonoWA || normalizeWA(c.Telefono);
       return `<tr>
-        <td><strong>${esc(c.Apellido)} ${esc(c.Nombre)}</strong></td>
+        <td><strong>${esc(formatClienteNombre(c))}</strong></td>
         <td class="mono">${esc(c.NroDoc || c.CUIT)}</td>
         <td>${c.Telefono ? esc(c.Telefono) : '<span class="pill pill-red">Falta</span>'}</td>
         <td>${c.Email ? `<a href="mailto:${esc(c.Email)}">${esc(c.Email)}</a>` : '<span class="pill pill-warn">Falta</span>'}</td>
@@ -1522,7 +1535,7 @@ function openCliente(id) {
   const c = state.Clientes.find(x => String(x.ClienteId) === String(id));
   if (!c) return;
   $('mClienteId').value = c.ClienteId;
-  $('modalCliTitle').textContent = `Editar contacto · ${c.Apellido} ${c.Nombre}`;
+  $('modalCliTitle').textContent = `Editar contacto · ${formatClienteNombre(c)}`;
   $('mApellido').value = c.Apellido || '';
   $('mNombre').value = c.Nombre || '';
   $('mTelefono').value = c.Telefono || '';
@@ -1643,9 +1656,8 @@ function matchFileToPolicy(fileName) {
   // 3) Coincidencia por Apellido y Nombre del cliente
   if (normName.length >= 5) {
     for (const c of state.Clientes) {
-      const ap = normText(c.Apellido);
-      const nom = normText(c.Nombre);
-      if (ap.length >= 3 && nom.length >= 3 && normName.includes(ap) && normName.includes(nom.split(' ')[0])) {
+      const tokens = normText(formatClienteNombre(c)).split(' ').filter(t => t.length >= 3);
+      if (tokens.length >= 2 && normName.includes(tokens[0]) && normName.includes(tokens[1])) {
         const pol = state.Polizas.find(p => String(p.ClienteId) === String(c.ClienteId));
         if (pol) return pol;
       }
@@ -1705,7 +1717,7 @@ function runDirectoryScan() {
       const cli = state.Clientes.find(c => String(c.ClienteId) === String(pol.ClienteId));
       const rie = state.Riesgos_Vehiculos.find(r => String(r.Poliza) === polKey);
       const wa = cli ? (cli.TelefonoWA || normalizeWA(cli.Telefono)) : '';
-      const nombre = cli ? `${cli.Apellido || ''} ${cli.Nombre || ''}`.trim() : 'Cliente';
+      const nombre = cli ? formatClienteNombre(cli) : 'Cliente';
       const riesgo = rie ? `${rie.Marca || ''} ${rie.Modelo || ''}`.trim() : (pol.RamoDesc || 'vehículo');
       const patente = rie ? (rie.Patente || '') : '';
       byPol.set(polKey, {
